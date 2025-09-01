@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SnapShot - 设置</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="src/options/options.css">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <div class="logo">
+                <i class="fas fa-camera"></i>
+            </div>
+            <h1>SnapShot 设置</h1>
+            <p>自定义您的截图体验</p>
+        </header>
+        
+        <main>
+            <section class="settings-section">
+                <h2><i class="fas fa-sliders-h"></i> 基本设置</h2>
+                
+                <div class="setting-item">
+                    <div class="setting-info">
+                        <h3>默认截图模式</h3>
+                        <p>选择启动插件时的默认截图模式</p>
+                    </div>
+                    <div class="setting-control">
+                        <select id="defaultCaptureMode">
+                            <option value="fullPage">整个页面</option>
+                            <option value="visibleArea">可见区域</option>
+                            <option value="element">选择元素</option>
+                        </select>
+                    </div>
+                </div>
+                
+                <div class="setting-item">
+                    <div class="setting-info">
+                        <h3>默认图片格式</h3>
+                        <p>选择保存截图的默认格式</p>
+                    </div>
+                    <div class="setting-control">
+                        <select id="defaultImageFormat">
+                            <option value="png">PNG (无损)</option>
+                            <option value="jpeg">JPEG (较小)</option>
+                            <option value="webp">WEBP (现代)</option>
+                        </select>
+                    </div>
+                </div>
+                
+                <div class="setting-item">
+                    <div class="setting-info">
+                        <h3>JPEG质量</h3>
+                        <p>设置JPEG格式的图片质量 (1-100)</p>
+                    </div>
+                    <div class="setting-control">
+                        <div class="range-container">
+                            <input type="range" id="jpegQuality" min="1" max="100" value="90">
+                            <span id="jpegQualityValue">90</span>
+                        </div>
+                    </div>
+                </div>
+            </section>
+            
+            <section class="settings-section">
+                <h2><i class="fas fa-magic"></i> 增强功能</h2>
+                
+                <div class="setting-item">
+                    <div class="setting-info">
+                        <h3>默认添加阴影</h3>
+                        <p>为截图添加精致的阴影效果</p>
+                    </div>
+                    <div class="setting-control">
+                        <label class="toggle">
+                            <input type="checkbox" id="defaultAddShadow" checked>
+                            <span class="slider"></span>
+                        </label>
+                    </div>
+                </div>
+                
+                <div class="setting-item">
+                    <div class="setting-info">
+                        <h3>默认智能修剪</h3>
+                        <p>自动检测并修剪多余空白区域</p>
+                    </div>
+                    <div class="setting-control">
+                        <label class="toggle">
+                            <input type="checkbox" id="defaultTrimWhitespace">
+                            <span class="slider"></span>
+                        </label>
+                    </div>
+                </div>
+                
+                <div class="setting-item">
+                    <div class="setting-info">
+                        <h3>自动保存截图</h3>
+                        <p>截图后自动保存到下载文件夹</p>
+                    </div>
+                    <div class="setting-control">
+                        <label class="toggle">
+                            <input type="checkbox" id="autoSaveCapture">
+                            <span class="slider"></span>
+                        </label>
+                    </div>
+                </div>
+            </section>
+            
+            <section class="settings-section">
+                <h2><i class="fas fa-keyboard"></i> 快捷键</h2>
+                
+                <div class="setting-item">
+                    <div class="setting-info">
+                        <h3>捕获可见区域</h3>
+                        <p>快速截取当前可见区域</p>
+                    </div>
+                    <div class="setting-control">
+                        <input type="text" id="shortcutVisibleArea" placeholder="例如: Ctrl+Shift+V" readonly>
+                        <button class="edit-shortcut" data-for="shortcutVisibleArea">
+                            <i class="fas fa-edit"></i>
+                        </button>
+                    </div>
+                </div>
+                
+                <div class="setting-item">
+                    <div class="setting-info">
+                        <h3>捕获整个页面</h3>
+                        <p>截取包括滚动区域的完整页面</p>
+                    </div>
+                    <div class="setting-control">
+                        <input type="text" id="shortcutFullPage" placeholder="例如: Ctrl+Shift+F" readonly>
+                        <button class="edit-shortcut" data-for="shortcutFullPage">
+                            <i class="fas fa-edit"></i>
+                        </button>
+                    </div>
+                </div>
+                
+                <div class="setting-item">
+                    <div class="setting-info">
+                        <h3>选择元素截图</h3>
+                        <p>进入元素选择模式</p>
+                    </div>
+                    <div class="setting-control">
+                        <input type="text" id="shortcutSelectElement" placeholder="例如: Ctrl+Shift+E" readonly>
+                        <button class="edit-shortcut" data-for="shortcutSelectElement">
+                            <i class="fas fa-edit"></i>
+                        </button>
+                    </div>
+                </div>
+            </section>
+        </main>
+        
+        <footer>
+            <button id="resetBtn" class="secondary-btn">
+                <i class="fas fa-undo"></i> 恢复默认设置
+            </button>
+            <button id="saveBtn" class="primary-btn">
+                <i class="fas fa-save"></i> 保存设置
+            </button>
+        </footer>
+        
+        <div class="version-info">
+            <p>SnapShot v1.0.0 | Powered by SnapDOM</p>
+        </div>
+    </div>
+    
+    <div id="shortcutModal" class="modal">
+        <div class="modal-content">
+            <h2>设置快捷键</h2>
+            <p>请按下您想要使用的快捷键组合</p>
+            <div class="shortcut-display" id="shortcutDisplay">按下快捷键...</div>
+            <div class="modal-buttons">
+                <button id="cancelShortcut" class="secondary-btn">取消</button>
+                <button id="clearShortcut" class="secondary-btn">清除</button>
+                <button id="saveShortcut" class="primary-btn">保存</button>
+            </div>
+        </div>
+    </div>
+    
+    <script src="src/options/options.js"></script>
+</body>
+</html>

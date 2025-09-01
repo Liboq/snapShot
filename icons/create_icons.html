@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>SnapShot 图标生成器</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            text-align: center;
+            padding: 20px;
+        }
+        canvas {
+            border: 1px solid #ccc;
+            margin: 10px;
+        }
+        .icon-container {
+            display: flex;
+            justify-content: center;
+            flex-wrap: wrap;
+        }
+    </style>
+</head>
+<body>
+    <h1>SnapShot 图标生成器</h1>
+    <p>此页面将生成SnapShot插件所需的图标</p>
+    
+    <div class="icon-container">
+        <div>
+            <h3>16x16 图标</h3>
+            <canvas id="icon16" width="16" height="16"></canvas>
+            <br>
+            <button onclick="downloadIcon('icon16', 16)">下载图标</button>
+        </div>
+        
+        <div>
+            <h3>48x48 图标</h3>
+            <canvas id="icon48" width="48" height="48"></canvas>
+            <br>
+            <button onclick="downloadIcon('icon48', 48)">下载图标</button>
+        </div>
+        
+        <div>
+            <h3>128x128 图标</h3>
+            <canvas id="icon128" width="128" height="128"></canvas>
+            <br>
+            <button onclick="downloadIcon('icon128', 128)">下载图标</button>
+        </div>
+    </div>
+    
+    <script>
+        // 绘制图标
+        function drawIcon(canvasId, size) {
+            const canvas = document.getElementById(canvasId);
+            const ctx = canvas.getContext('2d');
+            
+            // 背景
+            const gradient = ctx.createLinearGradient(0, 0, size, size);
+            gradient.addColorStop(0, '#6a93ff');
+            gradient.addColorStop(1, '#4b7df8');
+            
+            ctx.fillStyle = gradient;
+            ctx.beginPath();
+            ctx.arc(size/2, size/2, size/2 - 1, 0, Math.PI * 2);
+            ctx.fill();
+            
+            // 相机图标
+            ctx.fillStyle = 'white';
+            const cameraSize = size * 0.6;
+            const x = (size - cameraSize) / 2;
+            const y = (size - cameraSize) / 2;
+            
+            // 相机主体
+            ctx.fillRect(x, y + cameraSize * 0.2, cameraSize, cameraSize * 0.6);
+            
+            // 相机顶部
+            ctx.beginPath();
+            ctx.moveTo(x + cameraSize * 0.3, y);
+            ctx.lineTo(x + cameraSize * 0.7, y);
+            ctx.lineTo(x + cameraSize * 0.7, y + cameraSize * 0.2);
+            ctx.lineTo(x + cameraSize * 0.3, y + cameraSize * 0.2);
+            ctx.closePath();
+            ctx.fill();
+            
+            // 相机镜头
+            ctx.fillStyle = gradient;
+            ctx.beginPath();
+            ctx.arc(size/2, size/2, cameraSize * 0.25, 0, Math.PI * 2);
+            ctx.fill();
+        }
+        
+        // 下载图标
+        function downloadIcon(canvasId, size) {
+            const canvas = document.getElementById(canvasId);
+            const link = document.createElement('a');
+            link.download = `icon${size}.png`;
+            link.href = canvas.toDataURL('image/png');
+            link.click();
+        }
+        
+        // 初始化
+        window.onload = function() {
+            drawIcon('icon16', 16);
+            drawIcon('icon48', 48);
+            drawIcon('icon128', 128);
+        };
+    </script>
+</body>
+</html>

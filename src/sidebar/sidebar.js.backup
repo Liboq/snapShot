@@ -1,0 +1,547 @@
+// SnapShot 侧边栏功能
+class SnapShotSidebar {
+    constructor() {
+        this.isExpanded = false;
+        this.isCapturing = false;
+        this.init();
+    }
+
+    init() {
+        this.createSidebar();
+        this.bindEvents();
+        this.loadSettings();
+    }
+
+    createSidebar() {
+        // 检查是否已存在侧边栏
+        if (document.getElementById('snapshot-sidebar')) {
+            return;
+        }
+
+        // 创建侧边栏容器
+        const sidebarContainer = document.createElement('div');
+        sidebarContainer.innerHTML = `
+            <div id="snapshot-sidebar" class="snapshot-sidebar">
+                <div class="sidebar-toggle" id="sidebarToggle">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/>
+                        <circle cx="9" cy="9" r="2"/>
+                        <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/>
+                    </svg>
+                </div>
+                
+                <div class="sidebar-content" id="sidebarContent">
+                    <div class="sidebar-header">
+                        <span class="sidebar-title">SnapShot</span>
+                        <button class="close-btn" id="closeSidebar">×</button>
+                    </div>
+                    
+                    <div class="sidebar-buttons">
+                        <button class="sidebar-btn history-btn" id="showHistory" title="查看历史截图">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <circle cx="12" cy="12" r="10"/>
+                                <polyline points="12,6 12,12 16,14"/>
+                            </svg>
+                            <span>历史</span>
+                        </button>
+                        
+                        <button class="sidebar-btn" id="captureVisible" title="截取可见区域">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/>
+                                <circle cx="9" cy="9" r="2"/>
+                                <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/>
+                            </svg>
+                            <span>可见区域</span>
+                        </button>
+                        
+                        <button class="sidebar-btn" id="captureElement" title="选择元素截屏">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <path d="M7 7h.01"/>
+                                <path d="M17 7h.01"/>
+                                <path d="M7 17h.01"/>
+                                <path d="M17 17h.01"/>
+                                <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/>
+                            </svg>
+                            <span>选择元素</span>
+                        </button>
+                        
+                        <button class="sidebar-btn" id="captureFullPage" title="整页截屏">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/>
+                                <path d="M9 9h6v6H9z"/>
+                                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                                <path d="M21 9V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v4"/>
+                            </svg>
+                            <span>整页截屏</span>
+                        </button>
+                    </div>
+                    
+                    <div class="sidebar-footer">
+                        <div class="quick-actions">
+                            <button class="quick-btn" id="quickSettings" title="快速设置">
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <circle cx="12" cy="12" r="3"/>
+                                    <path d="m12 1 1.68 2.32L16 2l.32 2.32L19 3l-.32 2.32L21 7l-2.32 1.68L20 11l-2.32.32L19 14l-2.32-.32L15 16l-1.68-2.32L11 15l-.32-2.32L8 14l.32-2.32L6 10l2.32-1.68L7 6l2.32-.32L8 3l2.32.32L12 1z"/>
+                                </svg>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        `;
+
+        // 添加样式
+        const style = document.createElement('style');
+        style.textContent = this.getCSS();
+        document.head.appendChild(style);
+
+        // 添加到页面
+        document.body.appendChild(sidebarContainer.firstElementChild);
+
+        this.sidebar = document.getElementById('snapshot-sidebar');
+        this.sidebarToggle = document.getElementById('sidebarToggle');
+        this.sidebarContent = document.getElementById('sidebarContent');
+    }
+
+    bindEvents() {
+        // 切换侧边栏
+        this.sidebarToggle.addEventListener('click', () => {
+            this.toggleSidebar();
+        });
+
+        // 关闭侧边栏
+        document.getElementById('closeSidebar').addEventListener('click', () => {
+            this.closeSidebar();
+        });
+
+        // 历史记录按钮事件
+        document.getElementById('showHistory').addEventListener('click', () => {
+            this.showHistory();
+        });
+        
+        // 截屏按钮事件
+        document.getElementById('captureVisible').addEventListener('click', () => {
+            this.captureVisible();
+        });
+
+        document.getElementById('captureElement').addEventListener('click', () => {
+            this.captureElement();
+        });
+
+        document.getElementById('captureFullPage').addEventListener('click', () => {
+            this.captureFullPage();
+        });
+
+        // 快速设置
+        document.getElementById('quickSettings').addEventListener('click', () => {
+            this.openSettings();
+        });
+
+        // 点击外部关闭
+        document.addEventListener('click', (e) => {
+            if (!this.sidebar.contains(e.target) && this.isExpanded) {
+                this.closeSidebar();
+            }
+        });
+
+        // 键盘快捷键
+        document.addEventListener('keydown', (e) => {
+            if (e.ctrlKey && e.shiftKey) {
+                switch (e.key) {
+                    case 'S':
+                        e.preventDefault();
+                        this.captureVisible();
+                        break;
+                    case 'E':
+                        e.preventDefault();
+                        this.captureElement();
+                        break;
+                    case 'F':
+                        e.preventDefault();
+                        this.captureFullPage();
+                        break;
+                }
+            }
+        });
+    }
+
+    toggleSidebar() {
+        this.isExpanded = !this.isExpanded;
+        if (this.isExpanded) {
+            this.sidebar.classList.add('expanded');
+        } else {
+            this.sidebar.classList.remove('expanded');
+        }
+    }
+
+    closeSidebar() {
+        this.isExpanded = false;
+        this.sidebar.classList.remove('expanded');
+    }
+
+    // 截取可见区域
+    captureVisible() {
+        if (this.isCapturing) return;
+        this.isCapturing = true;
+        this.closeSidebar();
+
+        // 发送消息给background script，直接下载
+        chrome.runtime.sendMessage({
+            type: 'CAPTURE_VISIBLE_TAB',
+            directDownload: true
+        }, (response) => {
+            this.isCapturing = false;
+            if (response && response.success) {
+                this.showCaptureSuccess('可见区域截图已保存');
+            } else {
+                this.showCaptureError('可见区域截图失败');
+            }
+        });
+    }
+
+    // 选择元素截屏
+    captureElement() {
+        if (this.isCapturing) return;
+        this.isCapturing = true;
+        this.closeSidebar();
+
+        // 启动元素选择模式，设置直接下载
+        chrome.runtime.sendMessage({
+            type: 'START_ELEMENT_SELECTION',
+            directDownload: true
+        }, (response) => {
+            this.isCapturing = false;
+            if (response && response.success) {
+                this.showCaptureSuccess('元素截图已保存');
+            } else {
+                this.showCaptureError('元素截图失败');
+            }
+        });
+    }
+
+    // 整页截屏
+    captureFullPage() {
+        if (this.isCapturing) return;
+        this.isCapturing = true;
+        this.closeSidebar();
+
+        // 显示处理中提示
+        this.showNotification('正在生成整页截图，请稍候...', 'info', 0);
+
+        // 发送消息给background script，直接下载
+        chrome.runtime.sendMessage({
+            type: 'CAPTURE_FULL_PAGE',
+            directDownload: true
+        }, (response) => {
+            this.isCapturing = false;
+            // 清除处理中提示
+            this.clearNotifications();
+            
+            if (response && response.success) {
+                this.showCaptureSuccess('整页截图已保存');
+            } else {
+                this.showCaptureError('整页截图失败');
+            }
+        });
+    }
+
+    // 打开设置
+    openSettings() {
+        chrome.runtime.sendMessage({
+            type: 'OPEN_OPTIONS'
+        });
+    }
+
+    // 显示截屏成功提示
+    showCaptureSuccess(message = '截屏成功！') {
+        this.showNotification(message, 'success');
+    }
+
+    // 显示截屏错误提示
+    showCaptureError(message = '截屏失败，请重试') {
+        this.showNotification(message, 'error');
+    }
+
+    // 显示通知
+    showNotification(message, type = 'info', duration = 3000) {
+        const notification = document.createElement('div');
+        notification.className = `snapshot-notification ${type}`;
+        notification.textContent = message;
+        notification.style.cssText = `
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            background: ${type === 'success' ? '#4CAF50' : type === 'error' ? '#f44336' : '#2196F3'};
+            color: white;
+            padding: 12px 20px;
+            border-radius: 8px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+            z-index: 2147483648;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            font-size: 14px;
+            animation: slideInRight 0.3s ease;
+        `;
+
+        document.body.appendChild(notification);
+
+        // 如果duration为0，则不自动消失（用于处理中状态）
+        if (duration > 0) {
+            setTimeout(() => {
+                if (document.body.contains(notification)) {
+                    notification.style.animation = 'slideOutRight 0.3s ease';
+                    setTimeout(() => {
+                        if (document.body.contains(notification)) {
+                            document.body.removeChild(notification);
+                        }
+                    }, 300);
+                }
+            }, duration);
+        }
+    }
+
+    // 清除所有通知
+    clearNotifications() {
+        const notifications = document.querySelectorAll('.snapshot-notification');
+        notifications.forEach(notification => {
+            if (document.body.contains(notification)) {
+                notification.style.animation = 'slideOutRight 0.3s ease';
+                setTimeout(() => {
+                    if (document.body.contains(notification)) {
+                        document.body.removeChild(notification);
+                    }
+                }, 300);
+            }
+        });
+    }
+
+    // 加载设置
+    loadSettings() {
+        chrome.storage.sync.get(['sidebarEnabled'], (result) => {
+            if (result.sidebarEnabled === false) {
+                this.sidebar.style.display = 'none';
+            }
+        });
+    }
+
+    // 获取CSS样式
+    getCSS() {
+        return `
+            /* SnapShot 侧边栏样式 */
+            .snapshot-sidebar {
+                position: fixed;
+                top: 50%;
+                right: 0;
+                transform: translateY(-50%);
+                z-index: 2147483647;
+                font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+                transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+                user-select: none;
+            }
+
+            .sidebar-toggle {
+                position: absolute;
+                right: 0;
+                top: 50%;
+                transform: translateY(-50%);
+                width: 40px;
+                height: 40px;
+                background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+                border-radius: 20px 0 0 20px;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                cursor: pointer;
+                box-shadow: -2px 0 10px rgba(0, 0, 0, 0.1);
+                transition: all 0.3s ease;
+                color: white;
+            }
+
+            .sidebar-toggle:hover {
+                background: linear-gradient(135deg, #5a6fd8 0%, #6a4190 100%);
+                box-shadow: -4px 0 20px rgba(0, 0, 0, 0.2);
+                transform: translateY(-50%) translateX(-2px);
+            }
+
+            .sidebar-content {
+                position: absolute;
+                right: 40px;
+                top: 50%;
+                transform: translateY(-50%);
+                width: 200px;
+                background: rgba(255, 255, 255, 0.95);
+                backdrop-filter: blur(10px);
+                border-radius: 12px;
+                box-shadow: -5px 0 25px rgba(0, 0, 0, 0.15);
+                border: 1px solid rgba(255, 255, 255, 0.2);
+                opacity: 0;
+                visibility: hidden;
+                transform: translateY(-50%) translateX(20px);
+                transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            }
+
+            .snapshot-sidebar.expanded .sidebar-content {
+                opacity: 1;
+                visibility: visible;
+                transform: translateY(-50%) translateX(0);
+            }
+
+            .sidebar-header {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                padding: 16px 20px 12px;
+                border-bottom: 1px solid rgba(0, 0, 0, 0.1);
+            }
+
+            .sidebar-title {
+                font-size: 16px;
+                font-weight: 600;
+                color: #333;
+                background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+                -webkit-background-clip: text;
+                -webkit-text-fill-color: transparent;
+                background-clip: text;
+            }
+
+            .close-btn {
+                width: 24px;
+                height: 24px;
+                border: none;
+                background: none;
+                font-size: 18px;
+                color: #666;
+                cursor: pointer;
+                border-radius: 4px;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                transition: all 0.2s ease;
+            }
+
+            .close-btn:hover {
+                background: rgba(0, 0, 0, 0.1);
+                color: #333;
+            }
+
+            .sidebar-buttons {
+                padding: 16px 12px;
+            }
+
+            .sidebar-btn {
+                width: 100%;
+                display: flex;
+                align-items: center;
+                gap: 12px;
+                padding: 12px 16px;
+                margin-bottom: 8px;
+                border: none;
+                background: rgba(255, 255, 255, 0.8);
+                border-radius: 8px;
+                cursor: pointer;
+                transition: all 0.2s ease;
+                font-size: 14px;
+                color: #333;
+                border: 1px solid rgba(0, 0, 0, 0.1);
+            }
+
+            .sidebar-btn:last-child {
+                margin-bottom: 0;
+            }
+
+            .sidebar-btn:hover {
+                background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+                color: white;
+                transform: translateY(-1px);
+                box-shadow: 0 4px 12px rgba(102, 126, 234, 0.3);
+                border-color: transparent;
+            }
+
+            .sidebar-btn svg {
+                flex-shrink: 0;
+            }
+
+            .sidebar-btn span {
+                font-weight: 500;
+            }
+
+            .sidebar-footer {
+                padding: 12px 20px 16px;
+                border-top: 1px solid rgba(0, 0, 0, 0.1);
+            }
+
+            .quick-actions {
+                display: flex;
+                justify-content: center;
+            }
+
+            .quick-btn {
+                width: 32px;
+                height: 32px;
+                border: none;
+                background: rgba(0, 0, 0, 0.05);
+                border-radius: 6px;
+                cursor: pointer;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                transition: all 0.2s ease;
+                color: #666;
+            }
+
+            .quick-btn:hover {
+                background: rgba(102, 126, 234, 0.1);
+                color: #667eea;
+            }
+
+            @keyframes slideInRight {
+                from { transform: translateX(100%); opacity: 0; }
+                to { transform: translateX(0); opacity: 1; }
+            }
+
+            @keyframes slideOutRight {
+                from { transform: translateX(0); opacity: 1; }
+                to { transform: translateX(100%); opacity: 0; }
+            }
+
+            @media (prefers-color-scheme: dark) {
+                .sidebar-content {
+                    background: rgba(30, 30, 30, 0.95);
+                    border-color: rgba(255, 255, 255, 0.1);
+                }
+                
+                .sidebar-title {
+                    color: #fff;
+                }
+                
+                .sidebar-btn {
+                    background: rgba(255, 255, 255, 0.1);
+                    color: #fff;
+                    border-color: rgba(255, 255, 255, 0.1);
+                }
+                
+                .close-btn {
+                    color: #ccc;
+                }
+                
+                .close-btn:hover {
+                    background: rgba(255, 255, 255, 0.1);
+                    color: #fff;
+                }
+                
+                .quick-btn {
+                    background: rgba(255, 255, 255, 0.1);
+                    color: #ccc;
+                }
+            }
+        `;
+    }
+}
+
+// 初始化侧边栏
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => {
+        new SnapShotSidebar();
+    });
+} else {
+    new SnapShotSidebar();
+}

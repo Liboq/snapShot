@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SnapShot 测试页面</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 20px;
+            background-color: #f5f5f5;
+        }
+        
+        .test-container {
+            max-width: 800px;
+            margin: 0 auto;
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        
+        .test-element {
+            background: linear-gradient(45deg, #4285f4, #34a853);
+            color: white;
+            padding: 20px;
+            margin: 10px 0;
+            border-radius: 8px;
+            text-align: center;
+            font-size: 18px;
+            font-weight: bold;
+        }
+        
+        .test-button {
+            background: #ea4335;
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 6px;
+            font-size: 16px;
+            cursor: pointer;
+            margin: 10px;
+        }
+        
+        .test-button:hover {
+            background: #d33b2c;
+        }
+        
+        .test-image {
+            width: 200px;
+            height: 150px;
+            background: url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 150"><rect width="200" height="150" fill="%23fbbc04"/><text x="100" y="75" text-anchor="middle" dy="0.3em" font-family="Arial" font-size="16" fill="white">测试图片</text></svg>');
+            border-radius: 8px;
+            margin: 10px;
+        }
+        
+        .test-list {
+            background: #f8f9fa;
+            padding: 15px;
+            border-radius: 6px;
+            margin: 10px 0;
+        }
+        
+        .test-list ul {
+            margin: 0;
+            padding-left: 20px;
+        }
+        
+        .test-list li {
+            margin: 5px 0;
+            color: #333;
+        }
+    </style>
+</head>
+<body>
+    <div class="test-container">
+        <h1>SnapShot 扩展测试页面</h1>
+        
+        <p>这是一个用于测试 SnapShot 浏览器扩展的页面。您可以使用扩展来截图页面上的任何元素。</p>
+        
+        <div class="test-element">
+            这是一个测试元素 - 渐变背景
+        </div>
+        
+        <div style="display: flex; justify-content: center; flex-wrap: wrap;">
+            <button class="test-button">测试按钮 1</button>
+            <button class="test-button">测试按钮 2</button>
+            <button class="test-button">测试按钮 3</button>
+        </div>
+        
+        <div class="test-image"></div>
+        
+        <div class="test-list">
+            <h3>测试列表</h3>
+            <ul>
+                <li>列表项目 1</li>
+                <li>列表项目 2</li>
+                <li>列表项目 3</li>
+                <li>列表项目 4</li>
+            </ul>
+        </div>
+        
+        <div style="background: #e8f0fe; padding: 15px; border-radius: 6px; margin: 20px 0;">
+            <h3 style="color: #1a73e8; margin-top: 0;">使用说明</h3>
+            <ol>
+                <li>点击 SnapShot 扩展图标</li>
+                <li>选择"元素截图"模式</li>
+                <li>点击"立即捕捉"按钮</li>
+                <li>将鼠标悬停在要截图的元素上</li>
+                <li>点击选中的元素进行截图</li>
+            </ol>
+        </div>
+        
+        <div style="text-align: center; margin-top: 30px;">
+            <p style="color: #666;">© 2024 SnapShot 扩展测试页面</p>
+        </div>
+    </div>
+</body>
+</html>

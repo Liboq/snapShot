@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SnapShot - 精致截图工具</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, 'Open Sans', 'Helvetica Neue', sans-serif;
+        }
+        
+        body {
+            background: linear-gradient(135deg, #f5f7fa 0%, #e4edf5 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+            color: #333;
+        }
+        
+        .plugin-container {
+            width: 360px;
+            background: rgba(255, 255, 255, 0.92);
+            backdrop-filter: blur(10px);
+            border-radius: 20px;
+            box-shadow: 
+                0 15px 35px rgba(0, 0, 0, 0.1),
+                0 3px 10px rgba(0, 0, 0, 0.05);
+            overflow: hidden;
+            border: 1px solid rgba(255, 255, 255, 0.5);
+        }
+        
+        .header {
+            padding: 25px;
+            text-align: center;
+            background: linear-gradient(to right, #6a93ff, #4b7df8);
+            color: white;
+            position: relative;
+        }
+        
+        .header h1 {
+            font-weight: 600;
+            font-size: 22px;
+            letter-spacing: -0.5px;
+            margin-bottom: 5px;
+        }
+        
+        .header p {
+            font-size: 14px;
+            opacity: 0.9;
+        }
+        
+        .logo {
+            width: 60px;
+            height: 60px;
+            background: white;
+            border-radius: 18px;
+            margin: 0 auto 15px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.1);
+        }
+        
+        .logo i {
+            font-size: 28px;
+            background: linear-gradient(to right, #6a93ff, #4b7df8);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+        
+        .content {
+            padding: 25px;
+        }
+        
+        .option-group {
+            margin-bottom: 25px;
+        }
+        
+        .option-group h3 {
+            font-size: 15px;
+            font-weight: 600;
+            margin-bottom: 15px;
+            color: #444;
+            display: flex;
+            align-items: center;
+        }
+        
+        .option-group h3 i {
+            margin-right: 10px;
+            color: #4b7df8;
+        }
+        
+        .option {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 12px 0;
+            border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+        }
+        
+        .option:last-child {
+            border-bottom: none;
+        }
+        
+        .option-label {
+            font-size: 14px;
+            color: #555;
+        }
+        
+        .toggle {
+            position: relative;
+            display: inline-block;
+            width: 44px;
+            height: 24px;
+        }
+        
+        .toggle input {
+            opacity: 0;
+            width: 0;
+            height: 0;
+        }
+        
+        .slider {
+            position: absolute;
+            cursor: pointer;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background-color: #ccc;
+            transition: .4s;
+            border-radius: 34px;
+        }
+        
+        .slider:before {
+            position: absolute;
+            content: "";
+            height: 20px;
+            width: 20px;
+            left: 2px;
+            bottom: 2px;
+            background-color: white;
+            transition: .4s;
+            border-radius: 50%;
+        }
+        
+        input:checked + .slider {
+            background: linear-gradient(to right, #6a93ff, #4b7df8);
+        }
+        
+        input:checked + .slider:before {
+            transform: translateX(20px);
+        }
+        
+        select {
+            padding: 8px 12px;
+            border-radius: 10px;
+            border: 1px solid #ddd;
+            background: white;
+            font-size: 14px;
+            color: #444;
+            outline: none;
+            width: 120px;
+            appearance: none;
+            background-image: url("data:image/svg+xml;charset=UTF-8,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3e%3cpolyline points='6 9 12 15 18 9'%3e%3c/polyline%3e%3c/svg%3e");
+            background-repeat: no-repeat;
+            background-position: right 8px center;
+            background-size: 16px;
+            padding-right: 30px;
+        }
+        
+        .button-group {
+            display: flex;
+            gap: 15px;
+            margin-top: 10px;
+        }
+        
+        button {
+            flex: 1;
+            padding: 14px;
+            border: none;
+            border-radius: 12px;
+            font-weight: 600;
+            font-size: 15px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+        }
+        
+        .primary-btn {
+            background: linear-gradient(to right, #6a93ff, #4b7df8);
+            color: white;
+            box-shadow: 0 4px 10px rgba(75, 125, 248, 0.3);
+        }
+        
+        .primary-btn:hover {
+            box-shadow: 0 6px 15px rgba(75, 125, 248, 0.4);
+            transform: translateY(-2px);
+        }
+        
+        .secondary-btn {
+            background: rgba(0, 0, 0, 0.05);
+            color: #666;
+        }
+        
+        .secondary-btn:hover {
+            background: rgba(0, 0, 0, 0.08);
+        }
+        
+        .footer {
+            padding: 20px;
+            text-align: center;
+            font-size: 12px;
+            color: #888;
+            border-top: 1px solid rgba(0, 0, 0, 0.06);
+        }
+        
+        .preview {
+            width: 100%;
+            height: 160px;
+            background: #f1f5f9;
+            border-radius: 12px;
+            margin: 20px 0;
+            overflow: hidden;
+            position: relative;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #94a3b8;
+        }
+        
+        .preview img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            display: none;
+        }
+        
+        .preview.active img {
+            display: block;
+        }
+        
+        .preview-text {
+            position: absolute;
+            font-size: 14px;
+        }
+    </style>
+</head>
+<body>
+    <div class="plugin-container">
+        <div class="header">
+            <div class="logo">
+                <i class="fas fa-camera"></i>
+            </div>
+            <h1>SnapShot Capture</h1>
+            <p>高质量网页截图工具</p>
+        </div>
+        
+        <div class="content">
+            <div class="option-group">
+                <h3><i class="fas fa-sliders-h"></i> 截图设置</h3>
+                
+                <div class="option">
+                    <span class="option-label">捕捉整个页面</span>
+                    <label class="toggle">
+                        <input type="checkbox" checked>
+                        <span class="slider"></span>
+                    </label>
+                </div>
+                
+                <div class="option">
+                    <span class="option-label">包含滚动内容</span>
+                    <label class="toggle">
+                        <input type="checkbox">
+                        <span class="slider"></span>
+                    </label>
+                </div>
+                
+                <div class="option">
+                    <span class="option-label">图片格式</span>
+                    <select>
+                        <option>PNG</option>
+                        <option>JPEG</option>
+                        <option>WEBP</option>
+                    </select>
+                </div>
+            </div>
+            
+            <div class="option-group">
+                <h3><i class="fas fa-magic"></i> 增强功能</h3>
+                
+                <div class="option">
+                    <span class="option-label">添加阴影效果</span>
+                    <label class="toggle">
+                        <input type="checkbox" checked>
+                        <span class="slider"></span>
+                    </label>
+                </div>
+                
+                <div class="option">
+                    <span class="option-label">智能修剪空白</span>
+                    <label class="toggle">
+                        <input type="checkbox">
+                        <span class="slider"></span>
+                    </label>
+                </div>
+            </div>
+            
+            <div class="preview">
+                <div class="preview-text">截图预览区域</div>
+                <img src="https://images.unsplash.com/photo-1550745165-9bc0b252726f?ixlib=rb-4.0.3&ixid=MnwxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8&auto=format&fit=crop&w=500&q=80" alt="Preview">
+            </div>
+            
+            <div class="button-group">
+                <button class="secondary-btn">
+                    <i class="fas fa-cog"></i> 设置
+                </button>
+                <button class="primary-btn" id="captureBtn">
+                    <i class="fas fa-camera"></i> 立即捕捉
+                </button>
+            </div>
+        </div>
+        
+        <div class="footer">
+            <p>Powered by SnapDOM &copy; 2023</p>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            const captureBtn = document.getElementById('captureBtn');
+            const preview = document.querySelector('.preview');
+            const previewText = document.querySelector('.preview-text');
+            
+            captureBtn.addEventListener('click', function() {
+                // 模拟截图动作
+                captureBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> 捕捉中...';
+                
+                setTimeout(function() {
+                    // 显示预览
+                    preview.classList.add('active');
+                    previewText.style.display = 'none';
+                    
+                    // 恢复按钮状态
+                    captureBtn.innerHTML = '<i class="fas fa-camera"></i> 立即捕捉';
+                    
+                    // 显示成功提示
+                    showNotification('截图已成功捕捉！');
+                }, 1500);
+            });
+            
+            function showNotification(message) {
+                const notification = document.createElement('div');
+                notification.style.position = 'fixed';
+                notification.style.bottom = '20px';
+                notification.style.left = '50%';
+                notification.style.transform = 'translateX(-50%)';
+                notification.style.backgroundColor = '#4b7df8';
+                notification.style.color = 'white';
+                notification.style.padding = '12px 24px';
+                notification.style.borderRadius = '10px';
+                notification.style.boxShadow = '0 5px 15px rgba(0, 0, 0, 0.2)';
+                notification.style.zIndex = '1000';
+                notification.style.opacity = '0';
+                notification.style.transition = 'opacity 0.3s';
+                notification.textContent = message;
+                
+                document.body.appendChild(notification);
+                
+                // 显示通知
+                setTimeout(() => notification.style.opacity = '1', 10);
+                
+                // 3秒后隐藏并移除通知
+                setTimeout(() => {
+                    notification.style.opacity = '0';
+                    setTimeout(() => notification.remove(), 300);
+                }, 3000);
+            }
+        });
+    </script>
+</body>
+</html>

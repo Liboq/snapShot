@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>历史记录调试测试</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            padding: 20px;
+            background: #f0f0f0;
+        }
+        
+        .debug-info {
+            background: white;
+            padding: 20px;
+            border-radius: 10px;
+            margin: 20px 0;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        
+        .test-button {
+            background: #007bff;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 5px;
+            cursor: pointer;
+            margin: 10px;
+        }
+        
+        .test-button:hover {
+            background: #0056b3;
+        }
+        
+        .console-output {
+            background: #000;
+            color: #0f0;
+            padding: 15px;
+            border-radius: 5px;
+            font-family: monospace;
+            margin: 10px 0;
+            min-height: 100px;
+            overflow-y: auto;
+        }
+        
+        .status {
+            padding: 10px;
+            border-radius: 5px;
+            margin: 10px 0;
+        }
+        
+        .status.success {
+            background: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+        }
+        
+        .status.error {
+            background: #f8d7da;
+            color: #721c24;
+            border: 1px solid #f5c6cb;
+        }
+        
+        .status.info {
+            background: #d1ecf1;
+            color: #0c5460;
+            border: 1px solid #bee5eb;
+        }
+    </style>
+</head>
+<body>
+    <h1>🔍 历史记录功能调试</h1>
+    
+    <div class="debug-info">
+        <h2>调试信息</h2>
+        <p>这个页面用于调试历史记录功能的问题。请按照以下步骤进行测试：</p>
+        
+        <div class="status info">
+            <strong>步骤 1：</strong>确保SnapShot扩展已加载并且sidebar可以正常打开
+        </div>
+        
+        <div class="status info">
+            <strong>步骤 2：</strong>打开浏览器开发者工具的Console面板
+        </div>
+        
+        <div class="status info">
+            <strong>步骤 3：</strong>点击sidebar底部的历史记录图标（时钟图标）
+        </div>
+        
+        <div class="status info">
+            <strong>步骤 4：</strong>查看Console中是否有相关的调试信息输出
+        </div>
+    </div>
+    
+    <div class="debug-info">
+        <h2>预期的Console输出</h2>
+        <div class="console-output">
+历史记录按钮被点击
+showHistory方法被调用
+createHistoryModal方法被调用
+创建新的历史记录模态框
+        </div>
+    </div>
+    
+    <div class="debug-info">
+        <h2>测试按钮</h2>
+        <p>使用以下按钮进行截图测试，然后检查历史记录功能：</p>
+        
+        <button class="test-button" onclick="testScreenshot('visible')">测试可见区域截图</button>
+        <button class="test-button" onclick="testScreenshot('element')">测试元素选择截图</button>
+        <button class="test-button" onclick="testScreenshot('fullpage')">测试整页截图</button>
+        
+        <button class="test-button" onclick="checkStorage()">检查存储数据</button>
+        <button class="test-button" onclick="clearStorage()">清空存储数据</button>
+    </div>
+    
+    <div class="debug-info">
+        <h2>可能的问题和解决方案</h2>
+        
+        <div class="status error">
+            <strong>问题 1：</strong>点击历史记录按钮没有反应
+            <br><strong>解决：</strong>检查事件绑定是否正确，确认DOM元素已创建
+        </div>
+        
+        <div class="status error">
+            <strong>问题 2：</strong>Console中没有调试信息
+            <br><strong>解决：</strong>确认sidebar.js文件已正确更新并重新加载扩展
+        </div>
+        
+        <div class="status error">
+            <strong>问题 3：</strong>历史记录模态框不显示
+            <br><strong>解决：</strong>检查CSS样式是否正确加载，确认z-index设置
+        </div>
+        
+        <div class="status success">
+            <strong>正常情况：</strong>点击历史记录按钮后应该看到调试信息，然后显示历史记录界面
+        </div>
+    </div>
+    
+    <div class="debug-info">
+        <h2>测试内容区域</h2>
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 20px; margin: 20px 0;">
+            <div style="background: linear-gradient(45deg, #ff6b6b, #ee5a24); color: white; padding: 20px; border-radius: 10px; text-align: center;">
+                <h3>🎨 彩色卡片 1</h3>
+                <p>用于测试元素选择截图</p>
+            </div>
+            
+            <div style="background: linear-gradient(45deg, #4ecdc4, #44a08d); color: white; padding: 20px; border-radius: 10px; text-align: center;">
+                <h3>🌊 彩色卡片 2</h3>
+                <p>另一个测试元素</p>
+            </div>
+            
+            <div style="background: linear-gradient(45deg, #667eea, #764ba2); color: white; padding: 20px; border-radius: 10px; text-align: center;">
+                <h3>🚀 彩色卡片 3</h3>
+                <p>第三个测试元素</p>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        function testScreenshot(type) {
+            console.log(`测试${type}截图`);
+            alert(`请使用sidebar中的${type}截图功能，然后检查历史记录`);
+        }
+        
+        function checkStorage() {
+            if (typeof chrome !== 'undefined' && chrome.storage) {
+                chrome.storage.local.get(['screenshotHistory'], (result) => {
+                    console.log('存储的历史记录:', result.screenshotHistory);
+                    alert(`历史记录数量: ${result.screenshotHistory ? result.screenshotHistory.length : 0}`);
+                });
+            } else {
+                alert('无法访问Chrome存储API');
+            }
+        }
+        
+        function clearStorage() {
+            if (typeof chrome !== 'undefined' && chrome.storage) {
+                chrome.storage.local.set({ screenshotHistory: [] }, () => {
+                    console.log('历史记录已清空');
+                    alert('历史记录已清空');
+                });
+            } else {
+                alert('无法访问Chrome存储API');
+            }
+        }
+        
+        // 页面加载时的检查
+        window.addEventListener('load', () => {
+            console.log('调试页面已加载');
+            console.log('请打开sidebar并点击历史记录按钮进行测试');
+        });
+    </script>
+</body>
+</html>

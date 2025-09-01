@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SnapShot 图片编辑器</title>
+    <link rel="stylesheet" href="editor.css">
+</head>
+<body>
+    <div class="editor-container">
+        <!-- 工具栏 -->
+        <div class="toolbar">
+            <div class="tool-group">
+                <button class="tool-btn active" data-tool="select" title="选择工具">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M2 2L22 2L22 4L4 4L4 22L2 22L2 2Z"/>
+                    </svg>
+                </button>
+                <button class="tool-btn" data-tool="pen" title="画笔">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M20.71 7.04C21.1 6.65 21.1 6 20.71 5.63L18.37 3.29C18 2.9 17.35 2.9 16.96 3.29L15.12 5.12L18.87 8.87M3 17.25V21H6.75L17.81 9.93L14.06 6.18L3 17.25Z"/>
+                    </svg>
+                </button>
+                <button class="tool-btn" data-tool="highlighter" title="荧光笔">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M18.5 1.15L17.97 1.68L16.5 3.15L17.85 4.5L19.32 3.03L19.85 2.5C20.24 2.11 20.24 1.54 19.85 1.15C19.46 0.76 18.89 0.76 18.5 1.15M12.94 5.12L11.5 6.5L14.5 9.5L15.88 8.06L12.94 5.12M11.5 8.5L7.75 12.25C7.36 12.64 7.36 13.27 7.75 13.66L10.34 16.25C10.73 16.64 11.36 16.64 11.75 16.25L15.5 12.5L11.5 8.5M2.81 15.19L5.5 17.88L4.12 19.25L1.44 16.56L2.81 15.19Z"/>
+                    </svg>
+                </button>
+                <button class="tool-btn" data-tool="text" title="文字">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M18.5 4L19.66 8.35L18.7 8.61C18.25 7.74 17.79 6.87 17.26 6.43C16.73 6 16.11 6 15.5 6H13V16.5C13 17 13 17.5 13.33 17.75C13.67 18 14.33 18 15 18V19H9V18C9.67 18 10.33 18 10.67 17.75C11 17.5 11 17 11 16.5V6H8.5C7.89 6 7.27 6 6.74 6.43C6.21 6.87 5.75 7.74 5.3 8.61L4.34 8.35L5.5 4H18.5Z"/>
+                    </svg>
+                </button>
+                <button class="tool-btn" data-tool="arrow" title="箭头">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M13.64 21.97C13.14 22.21 12.54 22 12.31 21.5L10.13 16.76L7.62 18.78C7.45 18.92 7.24 19 7 19A1 1 0 0 1 6 18V3A1 1 0 0 1 7 2C7.24 2 7.47 2.09 7.64 2.23L7.65 2.22L19.14 11.86C19.57 12.22 19.62 12.85 19.27 13.27C19.12 13.45 18.91 13.57 18.7 13.61L15.54 14.23L17.74 18.96C18 19.46 17.76 20.05 17.26 20.28L13.64 21.97Z"/>
+                    </svg>
+                </button>
+                <button class="tool-btn" data-tool="rectangle" title="矩形">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M3 3V21H21V3H3M5 5H19V19H5V5Z"/>
+                    </svg>
+                </button>
+                <button class="tool-btn" data-tool="circle" title="圆形">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M12 2C6.47 2 2 6.5 2 12A10 10 0 0 0 12 22C17.5 22 22 17.5 22 12S17.5 2 12 2M12 20A8 8 0 0 1 4 12A8 8 0 0 1 12 4A8 8 0 0 1 20 12A8 8 0 0 1 12 20Z"/>
+                    </svg>
+                </button>
+            </div>
+
+            <div class="tool-group">
+                <div class="color-picker-container">
+                    <input type="color" id="colorPicker" value="#ff0000" title="选择颜色">
+                    <div class="color-preview"></div>
+                </div>
+                <div class="size-slider-container">
+                    <label for="brushSize">粗细:</label>
+                    <input type="range" id="brushSize" min="1" max="20" value="3">
+                    <span id="sizeValue">3</span>
+                </div>
+            </div>
+
+            <div class="tool-group">
+                <button class="action-btn" id="undoBtn" title="撤销">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M12.5 8C9.85 8 7.45 9 5.6 10.6L2 7V16H11L7.38 12.38C8.77 11.22 10.54 10.5 12.5 10.5C16.04 10.5 19.05 12.81 20.1 16L22.47 15.22C21.08 11.03 17.15 8 12.5 8Z"/>
+                    </svg>
+                </button>
+                <button class="action-btn" id="redoBtn" title="重做">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M18.4 10.6C16.55 9 14.15 8 11.5 8C6.85 8 2.92 11.03 1.53 15.22L3.9 16C4.95 12.81 7.96 10.5 11.5 10.5C13.46 10.5 15.23 11.22 16.62 12.38L13 16H22V7L18.4 10.6Z"/>
+                    </svg>
+                </button>
+                <button class="action-btn" id="clearBtn" title="清除所有">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M19 4H15.5L14.5 3H9.5L8.5 4H5V6H19M6 19A2 2 0 0 0 8 21H16A2 2 0 0 0 18 19V7H6V19Z"/>
+                    </svg>
+                </button>
+            </div>
+
+            <div class="tool-group">
+                <button class="action-btn primary" id="saveBtn" title="保存">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M15 9H5V5H15M12 19A3 3 0 0 1 9 16A3 3 0 0 1 12 13A3 3 0 0 1 15 16A3 3 0 0 1 12 19M17 3H5C3.89 3 3 3.9 3 5V19A2 2 0 0 0 5 21H19A2 2 0 0 0 21 19V7L17 3Z"/>
+                    </svg>
+                    保存
+                </button>
+                <button class="action-btn" id="closeBtn" title="关闭">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M19 6.41L17.59 5L12 10.59L6.41 5L5 6.41L10.59 12L5 17.59L6.41 19L12 13.41L17.59 19L19 17.59L13.41 12L19 6.41Z"/>
+                    </svg>
+                    关闭
+                </button>
+            </div>
+        </div>
+
+        <!-- 画布区域 -->
+        <div class="canvas-container">
+            <canvas id="imageCanvas"></canvas>
+            <canvas id="drawingCanvas"></canvas>
+        </div>
+
+        <!-- 文字输入框 -->
+        <div id="textInput" class="text-input-container" style="display: none;">
+            <input type="text" id="textInputField" placeholder="输入文字...">
+            <div class="text-controls">
+                <select id="fontFamily">
+                    <option value="Arial">Arial</option>
+                    <option value="Microsoft YaHei">微软雅黑</option>
+                    <option value="SimSun">宋体</option>
+                    <option value="SimHei">黑体</option>
+                </select>
+                <input type="number" id="fontSize" value="16" min="8" max="72">
+                <button id="confirmText">确认</button>
+                <button id="cancelText">取消</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="editor.js"></script>
+</body>
+</html>

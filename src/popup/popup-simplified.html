@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SnapShot - 截图工具</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="popup-simplified.css">
+</head>
+<body>
+    <div class="popup-container">
+        <div class="header">
+            <i class="fas fa-camera"></i> SnapShot 截图工具
+        </div>
+        
+        <div class="content">
+            <div class="capture-mode">
+                <div class="mode-option">
+                    <input type="radio" id="captureFullPage" name="captureMode" checked>
+                    <label for="captureFullPage">整页截图</label>
+                </div>
+                <div class="mode-option">
+                    <input type="radio" id="captureElement" name="captureMode">
+                    <label for="captureElement">元素截图</label>
+                </div>
+            </div>
+            
+            <div class="option-group">
+                <div class="option">
+                    <span class="option-label">包含滚动内容</span>
+                    <label class="switch">
+                        <input type="checkbox" id="includeScrollContent">
+                        <span class="slider"></span>
+                    </label>
+                </div>
+                
+                <div class="option">
+                    <span class="option-label">图片格式</span>
+                    <select id="imageFormat">
+                        <option value="png">PNG</option>
+                        <option value="jpeg">JPEG</option>
+                        <option value="webp">WEBP</option>
+                    </select>
+                </div>
+            </div>
+            
+            <div class="divider"></div>
+            
+            <div class="section-header">
+                <i class="fas fa-magic"></i> 增强功能
+            </div>
+            
+            <div class="option-group">
+                <div class="option">
+                    <span class="option-label">添加阴影效果</span>
+                    <label class="switch">
+                        <input type="checkbox" id="addShadow" checked>
+                        <span class="slider"></span>
+                    </label>
+                </div>
+                
+                <div class="option">
+                    <span class="option-label">智能修剪空白</span>
+                    <label class="switch">
+                        <input type="checkbox" id="trimWhitespace">
+                        <span class="slider"></span>
+                    </label>
+                </div>
+                
+
+                
+
+            </div>
+            
+            <div class="preview" id="preview">
+                <div class="preview-text" id="previewText">截图预览区域</div>
+                <img src="" alt="Preview" id="previewImage">
+                <button class="preview-download-btn" id="previewDownloadBtn" style="display: none;">
+                    <i class="fas fa-download"></i>
+                </button>
+            </div>
+            
+            <div class="element-selection-status" id="elementSelectionStatus" style="display: none;">
+                <i class="fas fa-info-circle"></i>
+                <span>请在页面上选择要截图的元素</span>
+            </div>
+            
+            <div class="button-group">
+                <button class="capture-btn" id="captureBtn">
+                    <i class="fas fa-camera"></i> 立即捕捉
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script src="popup-simplified.js"></script>
+</body>
+</html>
