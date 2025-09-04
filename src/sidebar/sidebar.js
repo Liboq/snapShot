@@ -21,20 +21,27 @@ class SnapShotSidebar {
         // 创建侧边栏容器
         const sidebarContainer = document.createElement('div');
         sidebarContainer.innerHTML = `
+          
+           <div class="snapshot-container">
+             
+              
             <div id="snapshot-sidebar" class="snapshot-sidebar">
-                <div class="sidebar-content" id="sidebarContent">
-                        <button class="close-btn" id="closeSidebar">×</button>
-                    <div class="sidebar-body">
-                        <div class="sidebar-tabs">
-                            <button class="icon-btn active" id="captureVisible" title="截取可见区域">
+            <button class="icon-btn active" id="captureVisible" title="截取可见区域">
                                 📷
                             </button>
                             
                             <button class="icon-btn" id="captureElement" title="选择元素截屏">
                                 ⬜
                             </button>
-                            
-                            <button class="icon-btn" id="captureFullPage" title="整页截屏">
+                <div class="sidebar-toggle" id="sidebarToggle">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/>
+                        <circle cx="9" cy="9" r="2"/>
+                        <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/>
+                    </svg>
+                        
+                </div>
+                 <button class="icon-btn" id="captureFullPage" title="整页截屏">
                                 📄
                             </button>
                               <button class="icon-btn" id="quickSettings" title="快速设置">
@@ -43,20 +50,8 @@ class SnapShotSidebar {
                             <button class="icon-btn" id="showHistory" title="查看历史截图">
                                 🕒
                             </button>
-                        </div>
-                        
-                      
-                    </div>
-                </div>
-                
-                <div class="sidebar-toggle" id="sidebarToggle">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/>
-                        <circle cx="9" cy="9" r="2"/>
-                        <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/>
-                    </svg>
-                </div>
             </div>
+           </div>
         `;
 
         // 添加样式
@@ -68,19 +63,22 @@ class SnapShotSidebar {
         document.body.appendChild(sidebarContainer.firstElementChild);
 
         this.sidebar = document.getElementById('snapshot-sidebar');
+        this.btns = document.getElementsByClassName('icon-btn')
+        
         this.sidebarToggle = document.getElementById('sidebarToggle');
-        this.sidebarContent = document.getElementById('sidebarContent');
     }
 
     bindEvents() {
         // 切换侧边栏
-        this.sidebarToggle.addEventListener('click', () => {
-            this.toggleSidebar();
+        this.sidebarToggle.addEventListener('mouseenter', () => {
+             for (let i = 0; i < this.btns.length; i++) {
+    this.btns[i].style.visibility = "visible";
+}
         });
-
-        // 关闭侧边栏
-        document.getElementById('closeSidebar').addEventListener('click', () => {
-            this.closeSidebar();
+        this.sidebar.addEventListener('mouseleave', () => {
+             for (let i = 0; i < this.btns.length; i++) {
+    this.btns[i].style.visibility = "hidden";
+}
         });
 
         // 历史记录按钮事件
@@ -150,9 +148,15 @@ class SnapShotSidebar {
     toggleSidebar() {
         this.isExpanded = !this.isExpanded;
         if (this.isExpanded) {
-            this.sidebar.classList.add('expanded');
+            
+for (let i = 0; i < this.btns.length; i++) {
+    this.btns[i].style.visibility = "visible";
+}
+
         } else {
-            this.sidebar.classList.remove('expanded');
+            for (let i = 0; i < this.btns.length; i++) {
+    this.btns[i].style.visibility = "hidden";
+}
         }
     }
 
@@ -164,7 +168,7 @@ class SnapShotSidebar {
     // 设置活动tab
     setActiveTab(activeTabId) {
         // 移除所有tab的active类
-        document.querySelectorAll('.tab-btn').forEach(tab => {
+        document.querySelectorAll('.icon-btn').forEach(tab => {
             tab.classList.remove('active');
         });
         
@@ -1022,24 +1026,20 @@ class SnapShotSidebar {
 
     getCSS() {
         return `
+            button+button{
+            margin-left: 0 !important;
+            }
             .snapshot-sidebar {
-                position: fixed;
-                top: 50%;
-                right: 0;
-                transform: translateY(-50%);
-                z-index: 999999;
-                font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-                transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+                display:flex;
+                flex-direction: column;
+                align-items: center;
+                gap: 5px;
             }
 
             .sidebar-toggle {
-                position: absolute;
-                right: 0;
-                top: 50%;
-                transform: translateY(-50%);
-                width: 48px;
-                height: 48px;
-                background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+                width: 32px;
+                height: 32px;
+                background: linear-gradient(135deg, #ffffff 0%, #ddffff 100%);
                 border-radius: 12px 0  0 12px;
                 display: flex;
                 align-items: center;
@@ -1047,11 +1047,11 @@ class SnapShotSidebar {
                 cursor: pointer;
                 box-shadow: 2px 0 10px rgba(0, 0, 0, 0.1);
                 transition: all 0.3s ease;
-                color: white;
+                color: #333;
             }
 
             .sidebar-toggle:hover {
-                transform: translateY(-50%) translateX(5px);
+                transform: scale(1.25);
                 box-shadow: 5px 0 20px rgba(0, 0, 0, 0.2);
             }
 
@@ -1068,9 +1068,18 @@ class SnapShotSidebar {
                 display: flex;
                 flex-direction: column;
             }
+            .snapshot-container{
+                position: fixed;
+                top: 50%;
+                right: 0;
+                transform: translateY(-50%);
+                z-index: 999999;
+                font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+                transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            }
 
-            .snapshot-sidebar.expanded .sidebar-content {
-                transform: translate(-118px,-50%);
+            .snapshot-sidebar .expanded .sidebar-content {
+                visibility: visible;
             }
 
             .sidebar-header {
@@ -1142,15 +1151,14 @@ class SnapShotSidebar {
             }
 
             .tab-btn:hover {
-                background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-                color: white;
+                background: linear-gradient(135deg, #ffffff 0%, #dddddd 100%);
+                color: #000000;
                 transform: translateY(-2px);
                 box-shadow: 0 4px 12px rgba(102, 126, 234, 0.3);
             }
 
-            .tab-btn.active {
-                background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-                color: white;
+            .icon-btn.active {
+                color: red;
                 box-shadow: 0 4px 12px rgba(102, 126, 234, 0.3);
             }
 
@@ -1160,15 +1168,16 @@ class SnapShotSidebar {
                 gap: 8px;
                 align-items: center;
             }
-
+            
             .icon-btn {
-                width: 48px;
-                height: 48px;
+                visibility: hidden;
+                width: 32px;
+                height: 32px;
                 border: none;
                 background: rgba(255, 255, 255, 0.8);
                 border-radius: 12px;
                 cursor: pointer;
-                transition: all 0.3s ease;
+                transition: all 0.1s ease;
                 font-size: 18px;
                 color: #333;
                 border: 1px solid rgba(0, 0, 0, 0.1);
@@ -1202,10 +1211,10 @@ class SnapShotSidebar {
 
 
             .sidebar-notification {
-                position: absolute;
-                bottom: -50px;
-                left: 12px;
-                right: 12px;
+                position: fixed;
+                top: 50px;
+                right:50%
+                transform: translateY(-50%);
                 padding: 12px 16px;
                 border-radius: 8px;
                 font-size: 14px;
@@ -1235,7 +1244,7 @@ class SnapShotSidebar {
 
             @keyframes slideUp {
                 from {
-                    transform: translateY(20px);
+                    transform: translateY(50px);
                     opacity: 0;
                 }
                 to {

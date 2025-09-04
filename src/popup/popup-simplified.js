@@ -26,8 +26,6 @@ document.addEventListener('DOMContentLoaded', function() {
         imageFormat: 'png',
         addShadow: true,
         trimWhitespace: false,
-
-
     }, function(items) {
         captureFullPage.checked = items.captureFullPage;
         captureElement.checked = !items.captureFullPage;
