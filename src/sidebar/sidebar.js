@@ -8,7 +8,6 @@ class SnapShotSidebar {
 
     init() {
         this.createSidebar();
-        this.bindEvents();
         this.loadSettings();
     }
 
@@ -32,6 +31,10 @@ class SnapShotSidebar {
                             
                             <button class="icon-btn" id="captureElement" title="选择元素截屏">
                                 ⬜
+                            </button>
+                            
+                            <button class="icon-btn" id="downloadImages" title="批量下载图片">
+                                🖼️
                             </button>
                 <div class="sidebar-toggle" id="sidebarToggle">
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -60,15 +63,46 @@ class SnapShotSidebar {
         document.head.appendChild(style);
 
         // 添加到页面
-        document.body.appendChild(sidebarContainer.firstElementChild);
+        const sidebarElement = sidebarContainer.firstElementChild;
+        if (sidebarElement) {
+            document.body.appendChild(sidebarElement);
+        } else {
+            console.error('无法创建sidebar元素');
+            return;
+        }
 
-        this.sidebar = document.getElementById('snapshot-sidebar');
-        this.btns = document.getElementsByClassName('icon-btn')
-        
-        this.sidebarToggle = document.getElementById('sidebarToggle');
+        // 等待DOM更新后再获取元素引用
+        setTimeout(() => {
+            this.sidebar = document.getElementById('snapshot-sidebar');
+            this.btns = document.getElementsByClassName('icon-btn');
+            this.sidebarToggle = document.getElementById('sidebarToggle');
+            
+            // 验证元素是否存在
+            if (!this.sidebar) {
+                console.error('无法找到sidebar元素');
+                return;
+            }
+            if (!this.sidebarToggle) {
+                console.error('无法找到sidebarToggle元素');
+                return;
+            }
+            if (this.btns.length === 0) {
+                console.error('无法找到按钮元素');
+                return;
+            }
+            
+            // 绑定事件
+            this.bindEvents();
+        }, 100);
     }
 
     bindEvents() {
+        // 安全检查：确保所有必要的元素都存在
+        if (!this.sidebarToggle || !this.sidebar || !this.btns || this.btns.length === 0) {
+            console.error('Sidebar元素未正确初始化，无法绑定事件');
+            return;
+        }
+        
         // 切换侧边栏
         this.sidebarToggle.addEventListener('mouseenter', () => {
              for (let i = 0; i < this.btns.length; i++) {
@@ -93,25 +127,45 @@ class SnapShotSidebar {
         }
 
         // Tab按钮事件
-        document.getElementById('captureVisible').addEventListener('click', () => {
-            this.setActiveTab('captureVisible');
-            this.captureVisible();
-        });
+        const captureVisibleBtn = document.getElementById('captureVisible');
+        if (captureVisibleBtn) {
+            captureVisibleBtn.addEventListener('click', () => {
+                this.setActiveTab('captureVisible');
+                this.captureVisible();
+            });
+        }
 
-        document.getElementById('captureElement').addEventListener('click', () => {
-            this.setActiveTab('captureElement');
-            this.captureElement();
-        });
+        const captureElementBtn = document.getElementById('captureElement');
+        if (captureElementBtn) {
+            captureElementBtn.addEventListener('click', () => {
+                this.setActiveTab('captureElement');
+                this.captureElement();
+            });
+        }
 
-        document.getElementById('captureFullPage').addEventListener('click', () => {
-            this.setActiveTab('captureFullPage');
-            this.captureFullPage();
-        });
+        const downloadImagesBtn = document.getElementById('downloadImages');
+        if (downloadImagesBtn) {
+            downloadImagesBtn.addEventListener('click', () => {
+                this.setActiveTab('downloadImages');
+                this.downloadImages();
+            });
+        }
+
+        const captureFullPageBtn = document.getElementById('captureFullPage');
+        if (captureFullPageBtn) {
+            captureFullPageBtn.addEventListener('click', () => {
+                this.setActiveTab('captureFullPage');
+                this.captureFullPage();
+            });
+        }
 
         // 快速设置
-        document.getElementById('quickSettings').addEventListener('click', () => {
-            this.openSettings();
-        });
+        const quickSettingsBtn = document.getElementById('quickSettings');
+        if (quickSettingsBtn) {
+            quickSettingsBtn.addEventListener('click', () => {
+                this.openSettings();
+            });
+        }
 
         // 点击外部关闭
         document.addEventListener('click', (e) => {
@@ -565,6 +619,31 @@ for (let i = 0; i < this.btns.length; i++) {
                 this.showCaptureSuccess('整页截图已保存');
             } else {
                 this.showCaptureError('整页截图失败');
+            }
+        });
+    }
+
+    // 批量下载图片
+    downloadImages() {
+        if (this.isCapturing) return;
+        this.isCapturing = true;
+        this.closeSidebar();
+
+        // 显示处理中提示
+        this.showNotification('请选择要下载图片的区域...', 'info', 0);
+
+        // 启动元素选择模式，用于批量下载图片
+        chrome.runtime.sendMessage({
+            type: 'START_IMAGE_DOWNLOAD_SELECTION'
+        }, (response) => {
+            this.isCapturing = false;
+            // 清除处理中提示
+            this.clearNotifications();
+
+            if (response && response.success) {
+                this.showNotification('图片下载选择模式已启动', 'success', 2000);
+            } else {
+                this.showNotification('启动图片下载模式失败', 'error', 3000);
             }
         });
     }

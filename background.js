@@ -24,6 +24,17 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           });
           return true;
           
+        case 'START_IMAGE_DOWNLOAD_SELECTION':
+          // 启动图片批量下载选择模式
+          chrome.tabs.query({active: true, currentWindow: true}, (tabs) => {
+            chrome.tabs.sendMessage(tabs[0].id, {
+              type: 'START_IMAGE_DOWNLOAD_SELECTION'
+            }, (response) => {
+              sendResponse(response || {success: true});
+            });
+          });
+          return true;
+          
         case 'CAPTURE_FULL_PAGE':
           captureFullPage({directDownload: message.directDownload, type: 'fullpage'}, sendResponse);
           return true;
@@ -561,7 +572,7 @@ function captureElementImage(rect, options = {}, sendResponse) {
 // 处理元素图像
 function processElementImage(dataUrl, rect, options, sendResponse) {
   try {
-    console.log('开始处理元素图像，rect:', rect);
+    console.log('开始处理元素图像，rect:', rect, 'options:', options);
     
     // 验证rect参数
     if (!rect || typeof rect.left !== 'number' || typeof rect.top !== 'number' || 
@@ -587,7 +598,8 @@ function processElementImage(dataUrl, rect, options, sendResponse) {
       success: true,
       dataUrl: dataUrl,
       needsCropping: true,
-      rect: rect
+      rect: rect,
+      isImageElement: options.isImageElement || false
     });
     
   } catch (error) {

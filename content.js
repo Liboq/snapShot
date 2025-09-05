@@ -1,48 +1,61 @@
-// SnapShot 内容脚本 - 使用SnapDOM库
+// SnapShot 内容脚本
 console.log("SnapShot content script 开始加载");
-
-// 生成文件名
-function generateFilename(type) {
-  const now = new Date();
-  const timestamp = now.getFullYear() + 
-    String(now.getMonth() + 1).padStart(2, '0') + 
-    String(now.getDate()).padStart(2, '0') + '_' +
-    String(now.getHours()).padStart(2, '0') + 
-    String(now.getMinutes()).padStart(2, '0') + 
-    String(now.getSeconds()).padStart(2, '0');
-  return `snapshot_${type}_${timestamp}.png`;
-}
 
 // 全局变量
 let isSelectingElement = false;
 let currentHighlight = null;
 let elementSelectionCleanup = null;
+let autoCapture = {
+  enabled: false,
+  timer: null,
+  element: null,
+  lastPosition: { x: 0, y: 0 },
+  countdown: 0
+};
 
-
-// 等待SnapDOM库加载
-function waitForSnapDOM() {
-  return new Promise((resolve) => {
-    if (typeof window.snapdom !== 'undefined') {
-      console.log("SnapDOM库已加载");
+// 注入HTML2Canvas库
+function injectHTML2Canvas() {
+  return new Promise((resolve, reject) => {
+    console.log("开始注入HTML2Canvas库");
+    
+    if (window.html2canvas) {
+      console.log("HTML2Canvas库已存在");
       resolve();
       return;
     }
     
-    let attempts = 0;
-    const maxAttempts = 50; // 5秒超时
+    const script = document.createElement('script');
+    script.src = chrome.runtime.getURL('lib/html2canvas.min.js');
     
-    const checkInterval = setInterval(() => {
-      attempts++;
-      if (typeof window.snapdom !== 'undefined') {
-        console.log("SnapDOM库加载完成");
-        clearInterval(checkInterval);
-        resolve();
-      } else if (attempts >= maxAttempts) {
-        console.warn("SnapDOM库加载超时，将使用备用方案");
-        clearInterval(checkInterval);
-        resolve();
-      }
-    }, 100);
+    script.onload = function() {
+      console.log("HTML2Canvas脚本加载完成");
+      // 等待一下确保库完全初始化
+      setTimeout(() => {
+        if (window.html2canvas && typeof window.html2canvas === 'function') {
+          console.log("HTML2Canvas库加载成功");
+          resolve();
+        } else {
+          console.warn("HTML2Canvas库加载成功但全局变量不可用，使用备用方案");
+          // 即使html2canvas不可用，我们仍然可以继续，因为新的实现会通过background script获取截图
+          resolve();
+        }
+      }, 200);
+    };
+    
+    script.onerror = function(error) {
+      console.error("HTML2Canvas库加载失败:", error);
+      console.log("使用备用方案继续");
+      // 即使脚本加载失败，我们仍然可以继续，因为有备用的截图方案
+      resolve();
+    };
+    
+    document.head.appendChild(script);
+    
+    // 超时处理 - 即使超时也继续执行
+    setTimeout(() => {
+      console.log("HTML2Canvas库加载超时，使用备用方案");
+      resolve();
+    }, 3000);
   });
 }
 
@@ -90,55 +103,582 @@ function createCustomCursor() {
   cursor.id = 'snapdom-custom-cursor';
   cursor.style.cssText = `
     position: fixed;
-    width: 20px;
-    height: 20px;
-    background: #4285f4;
-    border: 2px solid white;
+    width: 24px;
+    height: 24px;
     border-radius: 50%;
-    pointer-events: none;
-    z-index: 2147483648;
+    border: 2px solid #4285f4;
+    background-color: rgba(66, 133, 244, 0.2);
     transform: translate(-50%, -50%);
-    box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+    pointer-events: none;
+    z-index: 2147483647;
+    box-shadow: 0 0 0 1px white;
   `;
   
+  // 添加十字线
+  const horizontalLine = document.createElement('div');
+  horizontalLine.style.cssText = `
+    position: absolute;
+    width: 20px;
+    height: 2px;
+    background-color: #4285f4;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+  `;
+  
+  const verticalLine = document.createElement('div');
+  verticalLine.style.cssText = `
+    position: absolute;
+    width: 2px;
+    height: 20px;
+    background-color: #4285f4;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+  `;
+  
+  cursor.appendChild(horizontalLine);
+  cursor.appendChild(verticalLine);
   document.body.appendChild(cursor);
+  
   return cursor;
 }
 
-// 创建指令覆盖层
+// 创建提示覆盖层
 function createInstructionOverlay() {
   const overlay = document.createElement('div');
   overlay.id = 'snapdom-instruction-overlay';
   overlay.style.cssText = `
     position: fixed;
-    top: 20px;
+    top: 10px;
     left: 50%;
     transform: translateX(-50%);
-    background: rgba(0, 0, 0, 0.8);
+    background-color: rgba(0, 0, 0, 0.8);
     color: white;
     padding: 12px 20px;
-    border-radius: 8px;
-    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    border-radius: 6px;
+    z-index: 2147483646;
     font-size: 14px;
-    z-index: 2147483648;
-    box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+    font-family: Arial, sans-serif;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.3);
   `;
-  
-  overlay.textContent = '点击选择要截图的元素，按 ESC 取消';
+  overlay.textContent = '点击选择要截图的元素 (ESC键取消)';
   document.body.appendChild(overlay);
+  
   return overlay;
 }
 
-// 移除高亮效果
-function removeHighlight() {
-  if (currentHighlight) {
-    currentHighlight.remove();
-    currentHighlight = null;
+// 更新光标位置
+function updateCursorPosition(e) {
+  const cursor = document.getElementById('snapdom-custom-cursor');
+  if (cursor) {
+    cursor.style.left = e.clientX + 'px';
+    cursor.style.top = e.clientY + 'px';
   }
 }
 
-// 显示加载指示器
-function showLoadingIndicator() {
+// 开始元素选择
+function startElementSelection(options = {}) {
+  console.log("开始元素选择模式");
+  
+  if (isSelectingElement) {
+    console.log("已经在元素选择模式中");
+    return;
+  }
+  
+  isSelectingElement = true;
+  
+  // 保存原始光标样式
+  const originalCursor = document.body.style.cursor;
+  document.body.style.cursor = 'crosshair';
+  
+  // 创建UI元素
+  const customCursor = createCustomCursor();
+  const instructionOverlay = createInstructionOverlay();
+  
+  // 事件处理函数
+  const handleMouseMove = function(e) {
+    updateCursorPosition(e);
+    
+    const element = document.elementFromPoint(e.clientX, e.clientY);
+    
+    if (element && element !== (currentHighlight ? currentHighlight.element : null)) {
+      // 移除旧高亮
+      if (currentHighlight) {
+        currentHighlight.remove();
+      }
+      
+      // 创建新高亮
+      currentHighlight = createHighlight(element);
+    }
+  };
+  
+  const handleClick = function(e) {
+    e.preventDefault();
+    e.stopPropagation();
+    
+    const element = document.elementFromPoint(e.clientX, e.clientY);
+    
+    if (element) {
+      console.log("选中元素:", element);
+      captureElement(element, options);
+    }
+    
+    return false;
+  };
+  
+  const handleKeyDown = function(e) {
+    if (e.key === 'Escape') {
+      stopElementSelection();
+      
+      // 通知popup选择已取消
+      try {
+        chrome.runtime.sendMessage({
+          action: 'elementSelectionCancelled'
+        });
+      } catch (error) {
+        console.error("发送取消消息失败:", error);
+      }
+    }
+  };
+  
+  // 注册事件监听器
+  document.addEventListener('mousemove', handleMouseMove);
+  document.addEventListener('click', handleClick, true);
+  document.addEventListener('keydown', handleKeyDown);
+  
+  // 清理函数
+  function stopElementSelection() {
+    console.log("停止元素选择模式");
+    
+    isSelectingElement = false;
+    
+    // 移除事件监听器
+    document.removeEventListener('mousemove', handleMouseMove);
+    document.removeEventListener('click', handleClick, true);
+    document.removeEventListener('keydown', handleKeyDown);
+    
+    // 恢复光标
+    document.body.style.cursor = originalCursor;
+    
+    // 移除UI元素
+    if (customCursor && customCursor.parentNode) {
+      customCursor.parentNode.removeChild(customCursor);
+    }
+    
+    if (instructionOverlay && instructionOverlay.parentNode) {
+      instructionOverlay.parentNode.removeChild(instructionOverlay);
+    }
+    
+    // 移除高亮
+    if (currentHighlight) {
+      currentHighlight.remove();
+      currentHighlight = null;
+    }
+  }
+  
+  // 保存清理函数
+  elementSelectionCleanup = stopElementSelection;
+  
+  return stopElementSelection;
+}
+
+// 开始图片下载选择模式
+function startImageDownloadSelection() {
+  console.log("开始图片下载选择模式");
+  
+  let isSelectingImage = true;
+  let currentHighlight = null;
+  let elementSelectionCleanup = null;
+  
+  // 保存原始光标
+  const originalCursor = document.body.style.cursor;
+  
+  // 创建自定义光标
+  const customCursor = document.createElement('div');
+  customCursor.style.cssText = `
+    position: fixed;
+    width: 32px;
+    height: 32px;
+    background-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7M9 15l3-3 3 3M12 12v9"/></svg>');
+    background-size: contain;
+    background-repeat: no-repeat;
+    pointer-events: none;
+    z-index: 10000;
+    transform: translate(-50%, -50%);
+  `;
+  document.body.appendChild(customCursor);
+  
+  // 更新光标位置
+  function updateCursorPosition(e) {
+    customCursor.style.left = e.clientX + 'px';
+    customCursor.style.top = e.clientY + 'px';
+  }
+  
+  // 创建高亮框
+  function createHighlight(element) {
+    const rect = element.getBoundingClientRect();
+    const highlight = document.createElement('div');
+    highlight.style.cssText = `
+      position: fixed;
+      left: ${rect.left}px;
+      top: ${rect.top}px;
+      width: ${rect.width}px;
+      height: ${rect.height}px;
+      border: 2px solid #007bff;
+      background-color: rgba(0, 123, 255, 0.1);
+      pointer-events: none;
+      z-index: 9999;
+      box-sizing: border-box;
+    `;
+    document.body.appendChild(highlight);
+    return { element: element, remove: () => highlight.parentNode?.removeChild(highlight) };
+  }
+  
+  // 鼠标移动处理
+  const handleMouseMove = function(e) {
+    updateCursorPosition(e);
+    
+    const element = document.elementFromPoint(e.clientX, e.clientY);
+    
+    if (element && element !== (currentHighlight ? currentHighlight.element : null)) {
+      // 移除旧高亮
+      if (currentHighlight) {
+        currentHighlight.remove();
+      }
+      
+      // 创建新高亮
+      currentHighlight = createHighlight(element);
+    }
+  };
+  
+  // 点击处理
+  const handleClick = function(e) {
+    e.preventDefault();
+    e.stopPropagation();
+    
+    const element = document.elementFromPoint(e.clientX, e.clientY);
+    if (element) {
+      console.log("用户选择了元素:", element);
+      
+      // 查找元素下的所有图片
+      const images = element.querySelectorAll('img');
+      console.log(`找到 ${images.length} 张图片`);
+      
+      if (images.length > 0) {
+        // 批量下载图片
+        downloadAllImages(images);
+      } else {
+        console.log("所选元素下没有找到图片");
+        alert("所选元素下没有找到图片");
+      }
+      
+      // 停止选择模式
+      stopImageDownloadSelection();
+    }
+  };
+  
+  // 键盘处理
+  const handleKeyDown = function(e) {
+    if (e.key === 'Escape') {
+      stopImageDownloadSelection();
+    }
+  };
+  
+  // 停止选择模式
+  function stopImageDownloadSelection() {
+    console.log("停止图片下载选择模式");
+    
+    isSelectingImage = false;
+    
+    // 移除事件监听器
+    document.removeEventListener('mousemove', handleMouseMove);
+    document.removeEventListener('click', handleClick, true);
+    document.removeEventListener('keydown', handleKeyDown);
+    
+    // 恢复光标
+    document.body.style.cursor = originalCursor;
+    
+    // 移除UI元素
+    if (customCursor && customCursor.parentNode) {
+      customCursor.parentNode.removeChild(customCursor);
+    }
+    
+    if (currentHighlight) {
+      currentHighlight.remove();
+      currentHighlight = null;
+    }
+    
+    // 清理函数引用
+    elementSelectionCleanup = null;
+  }
+  
+  // 设置选择模式光标
+  document.body.style.cursor = 'none';
+  
+  // 添加事件监听器
+  document.addEventListener('mousemove', handleMouseMove);
+  document.addEventListener('click', handleClick, true);
+  document.addEventListener('keydown', handleKeyDown);
+  
+  // 保存清理函数
+  elementSelectionCleanup = stopImageDownloadSelection;
+  
+  return stopImageDownloadSelection;
+}
+
+// 批量下载图片
+async function downloadAllImages(images) {
+  console.log(`开始批量下载 ${images.length} 张图片`);
+  
+  let downloadedCount = 0;
+  const totalCount = images.length;
+  
+  for (let i = 0; i < images.length; i++) {
+    const img = images[i];
+    try {
+      console.log(`正在下载第 ${i + 1}/${totalCount} 张图片:`, img.src);
+      
+      // 使用现有的图片捕获函数
+      const imageData = await captureImageElementDirectly(img);
+      
+      if (imageData) {
+        // 创建下载链接
+        const link = document.createElement('a');
+        link.href = imageData;
+        
+        // 生成文件名
+        const fileName = generateImageFileName(img, i);
+        link.download = fileName;
+        
+        // 触发下载
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        
+        downloadedCount++;
+        console.log(`成功下载: ${fileName}`);
+      }
+    } catch (error) {
+      console.error(`下载第 ${i + 1} 张图片失败:`, error);
+    }
+    
+    // 添加短暂延迟，避免浏览器阻塞
+    await new Promise(resolve => setTimeout(resolve, 100));
+  }
+  
+  console.log(`批量下载完成: ${downloadedCount}/${totalCount} 张图片成功下载`);
+  
+  if (downloadedCount > 0) {
+    alert(`成功下载 ${downloadedCount}/${totalCount} 张图片`);
+  } else {
+    alert("没有成功下载任何图片");
+  }
+}
+
+// 生成图片文件名
+function generateImageFileName(img, index) {
+  const url = new URL(img.src, window.location.href);
+  const pathParts = url.pathname.split('/');
+  const originalName = pathParts[pathParts.length - 1] || 'image';
+  
+  // 移除查询参数和文件扩展名
+  let fileName = originalName.split('?')[0];
+  const extMatch = fileName.match(/\.(jpg|jpeg|png|gif|webp|svg)$/i);
+  const extension = extMatch ? extMatch[1].toLowerCase() : 'png';
+  
+  // 如果没有扩展名或者扩展名不标准，使用png
+  fileName = fileName.replace(/\.[^/.]+$/, '') || 'image';
+  
+  // 清理文件名（移除特殊字符）
+  fileName = fileName.replace(/[^a-zA-Z0-9_-]/g, '_');
+  
+  // 添加索引和时间戳确保唯一性
+  const timestamp = new Date().getTime();
+  return `${fileName}_${index + 1}_${timestamp}.${extension}`;
+}
+
+// 专门用于捕获图片元素的函数
+function captureImageElementDirectly(imgElement) {
+  return new Promise((resolve, reject) => {
+    console.log("开始直接捕获图片元素");
+    
+    try {
+      // 获取图片的实际尺寸和位置
+      const rect = imgElement.getBoundingClientRect();
+      
+      console.log("图片元素信息:", {
+        src: imgElement.src,
+        complete: imgElement.complete,
+        naturalWidth: imgElement.naturalWidth,
+        naturalHeight: imgElement.naturalHeight,
+        displayWidth: rect.width,
+        displayHeight: rect.height
+      });
+      
+      // 检查是否为跨域图片
+      const isDataUrl = imgElement.src.startsWith('data:');
+      const isSameOrigin = imgElement.src.startsWith(window.location.origin) || imgElement.src.startsWith('/');
+      const isCrossOrigin = !isDataUrl && !isSameOrigin;
+      
+      console.log("图片来源分析:", { isDataUrl, isSameOrigin, isCrossOrigin });
+      
+      const fallbackToScreenshot = () => {
+        console.log("使用截图备用方案捕获图片");
+        // 通过截图方式获取图片
+        chrome.runtime.sendMessage({
+          action: 'captureElementImage',
+          rect: {
+            left: Math.floor(rect.left),
+            top: Math.floor(rect.top),
+            width: Math.ceil(rect.width),
+            height: Math.ceil(rect.height)
+          },
+          options: { 
+            highQuality: true,
+            isImageElement: true
+          }
+        }, (response) => {
+          if (chrome.runtime.lastError) {
+            console.error("截图备用方案失败:", chrome.runtime.lastError);
+            reject(new Error(chrome.runtime.lastError.message));
+          } else if (response && response.success) {
+            console.log("截图备用方案成功");
+            
+            const img = new Image();
+            img.onload = function() {
+              try {
+                const canvas = document.createElement('canvas');
+                const ctx = canvas.getContext('2d');
+                
+                canvas.width = Math.ceil(rect.width);
+                canvas.height = Math.ceil(rect.height);
+                
+                // 不设置背景色，保持图片原始颜色
+                // 设置高质量渲染以保持颜色准确性
+                ctx.imageSmoothingEnabled = true;
+                ctx.imageSmoothingQuality = 'high';
+                
+                // 绘制截图，保持原始颜色
+                ctx.drawImage(
+                  img,
+                  Math.floor(rect.left), Math.floor(rect.top), Math.ceil(rect.width), Math.ceil(rect.height),
+                  0, 0, canvas.width, canvas.height
+                );
+                
+                resolve(canvas);
+                
+              } catch (error) {
+                console.error("处理截图失败:", error);
+                reject(error);
+              }
+            };
+            
+            img.onerror = function() {
+              reject(new Error('无法加载截图'));
+            };
+            
+            img.src = response.dataUrl;
+          } else {
+            console.error("截图备用方案失败:", response ? response.error : '未知错误');
+            reject(new Error(response ? response.error : '截图备用方案失败'));
+          }
+        });
+      };
+      
+      // 如果是跨域图片且可能被污染，直接使用截图方案
+      if (isCrossOrigin && !imgElement.crossOrigin) {
+        console.log("检测到跨域图片，使用截图方案");
+        fallbackToScreenshot();
+        return;
+      }
+      
+      // 确保图片已加载
+      const ensureImageLoaded = () => {
+        if (imgElement.complete && imgElement.naturalWidth > 0) {
+          processImage();
+        } else {
+          console.log("等待图片加载完成...");
+          imgElement.onload = processImage;
+          imgElement.onerror = () => {
+            console.error("图片加载失败，使用截图方案");
+            fallbackToScreenshot();
+          };
+          
+          // 3秒超时
+          setTimeout(() => {
+            console.log("图片加载超时，使用截图方案");
+            fallbackToScreenshot();
+          }, 3000);
+        }
+      };
+      
+      const processImage = () => {
+        try {
+          console.log("开始处理图片");
+          
+          // 创建canvas
+          const canvas = document.createElement('canvas');
+          const ctx = canvas.getContext('2d');
+          
+          // 设置canvas尺寸为图片的显示尺寸
+          canvas.width = Math.ceil(rect.width);
+          canvas.height = Math.ceil(rect.height);
+          
+          console.log("Canvas尺寸:", canvas.width, "x", canvas.height);
+          
+          // 不设置背景色，保持图片原始颜色
+          // 设置高质量渲染
+          ctx.imageSmoothingEnabled = true;
+          ctx.imageSmoothingQuality = 'high';
+          
+          // 设置颜色空间和渲染选项以保持颜色准确性
+          if (ctx.getContextAttributes) {
+            const attrs = ctx.getContextAttributes();
+            console.log("Canvas context attributes:", attrs);
+          }
+          
+          try {
+            // 尝试绘制图片到canvas，保持原始颜色
+            ctx.drawImage(
+              imgElement,
+              0, 0, canvas.width, canvas.height
+            );
+            
+            // 测试canvas是否被污染
+            try {
+              canvas.toDataURL();
+              console.log("图片绘制完成，canvas未被污染");
+              resolve(canvas);
+            } catch (securityError) {
+              console.error("Canvas被污染，使用截图方案:", securityError);
+              fallbackToScreenshot();
+            }
+            
+          } catch (drawError) {
+            console.error("绘制图片到canvas失败，使用截图方案:", drawError);
+            fallbackToScreenshot();
+          }
+          
+        } catch (error) {
+          console.error("处理图片时出错:", error);
+          fallbackToScreenshot();
+        }
+      };
+      ensureImageLoaded();
+      
+    } catch (error) {
+      console.error("捕获图片元素失败:", error);
+      reject(error);
+    }
+  });
+}
+
+// 捕获元素
+function captureElement(element, options = {}) {
+  console.log("开始捕获元素:", element);
+  
+  // 显示加载指示器
   const loadingOverlay = document.createElement('div');
   loadingOverlay.id = 'snapdom-loading-overlay';
   loadingOverlay.style.cssText = `
@@ -172,148 +712,140 @@ function showLoadingIndicator() {
   loadingOverlay.appendChild(spinner);
   document.body.appendChild(loadingOverlay);
   
-  return loadingOverlay;
-}
-
-// 移除加载指示器
-function removeLoadingIndicator() {
-  const loadingOverlay = document.getElementById('snapdom-loading-overlay');
-  if (loadingOverlay && loadingOverlay.parentNode) {
-    loadingOverlay.parentNode.removeChild(loadingOverlay);
+  // 停止元素选择模式
+  if (elementSelectionCleanup) {
+    elementSelectionCleanup();
+    elementSelectionCleanup = null;
   }
-}
-
-// 捕获选中的元素
-async function captureElement(element) {
-  if (!element) {
-    throw new Error('未选择元素');
-  }
-
-  console.log("开始捕获元素:", element);
   
-  const loadingIndicator = showLoadingIndicator();
+  // 确保html2canvas已加载
+  const capturePromise = window.html2canvas ? 
+    Promise.resolve() : 
+    injectHTML2Canvas();
   
-  try {
-    // 移除高亮效果
-    removeHighlight();
-    
-    // 等待SnapDOM库加载
-    await waitForSnapDOM();
-    
-    // 获取元素位置信息
-    const rect = element.getBoundingClientRect();
-    console.log("元素位置信息:", rect);
-    
-    if (rect.width === 0 || rect.height === 0) {
-      throw new Error('元素尺寸无效');
-    }
-
-    let canvas;
-    
-    // 检查SnapDOM是否可用
-    if (typeof window.snapdom !== 'undefined') {
-      console.log("使用SnapDOM捕获元素");
-      try {
-        // 获取元素的背景色
-        const computedStyle = window.getComputedStyle(element);
-        const elementBgColor = computedStyle.backgroundColor;
-        
-        // 获取用户设置的背景颜色
-        let backgroundColor = '#ffffff';
-        try {
-          const result = await new Promise((resolve) => {
-            chrome.storage.sync.get({ backgroundColor: '#ffffff' }, resolve);
-          });
-          backgroundColor = result.backgroundColor;
-          console.log("使用用户设置的背景颜色:", backgroundColor);
-        } catch (error) {
-          console.log('获取背景颜色设置失败，使用默认值');
-          // 如果获取用户设置失败，检查元素背景色
-          if (elementBgColor && 
-              elementBgColor !== 'rgba(0, 0, 0, 0)' && 
-              elementBgColor !== 'transparent') {
-            backgroundColor = elementBgColor;
-          }
-        }
-        
-        // 使用SnapDOM捕获元素
-        const result = await window.snapdom.capture(element, {
-          scale: window.devicePixelRatio || 1,
-          backgroundColor: backgroundColor,
-          embedFonts: false,
-          compress: true,
-          fast: true,
-          filter: function(el) {
-            // 过滤掉高亮覆盖层和扩展元素
+  capturePromise
+    .then(() => {
+      console.log("HTML2Canvas已准备就绪，开始截图");
+      
+      // 确保元素可见
+      const rect = element.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) {
+        throw new Error("元素尺寸为0，无法截图");
+      }
+      
+      // 检查是否为img元素，需要特殊处理
+      const isImageElement = element.tagName.toLowerCase() === 'img';
+      console.log("是否为图片元素:", isImageElement);
+      
+      // 如果是图片元素，使用专门的图片截图方案
+      if (isImageElement) {
+        console.log("检测到图片元素，使用专门的图片截图方案");
+        return captureImageElementDirectly(element);
+      }
+      
+      // 检查html2canvas是否真的可用
+      if (window.html2canvas && typeof window.html2canvas === 'function') {
+        console.log("使用html2canvas进行截图");
+        // 使用html2canvas捕获元素
+        return window.html2canvas(element, {
+          backgroundColor: 'transparent',
+          allowTaint: true,
+          useCORS: true,
+          logging: true,
+          scale: 1,
+          removeContainer: true,
+          foreignObjectRendering: false,
+          ignoreElements: function(el) {
+            // 忽略高亮覆盖层、扩展元素和绝对定位的覆盖层
             if (el.id && (
               el.id.startsWith('snapdom-') || 
-              el.id.startsWith('chrome-extension-')
+              el.id.startsWith('chrome-extension-') ||
+              el.className && el.className.includes('snapdom')
             )) {
-              return false;
+              return true;
             }
             
-            // 过滤掉固定定位和绝对定位的覆盖元素
+            // 忽略固定定位和绝对定位的覆盖元素
             const style = window.getComputedStyle(el);
-            if (style.position === 'fixed' && parseInt(style.zIndex) > 1000000) {
-              return false;
+            if (style.position === 'fixed' && style.zIndex > 1000000) {
+              return true;
             }
             
-            return true;
+            return false;
           }
         });
-        
-        // 将SnapDOM结果转换为canvas
-        canvas = await result.toCanvas();
-        console.log("SnapDOM捕获成功");
-        
-      } catch (error) {
-        console.error("SnapDOM捕获失败:", error);
-        // 如果SnapDOM失败，使用备用方案
-        canvas = await useBackupCaptureMethod(element, rect);
+      } else {
+        console.log("html2canvas不可用，使用备用方案");
+        // 使用备用截图方案
+        return useBackupCaptureMethod(element, rect);
       }
-    } else {
-      console.log("SnapDOM不可用，使用备用方案");
-      canvas = await useBackupCaptureMethod(element, rect);
-    }
-    
-    // 移除加载指示器
-    removeLoadingIndicator();
-    
-    // 自动下载截图
-    if (canvas) {
-      downloadCanvas(canvas, 'element-screenshot');
+    })
+    .then(canvas => {
+      console.log("元素截图成功");
       
-      // 通知popup截图成功
+      // 移除加载指示器
+      if (loadingOverlay && loadingOverlay.parentNode) {
+        loadingOverlay.parentNode.removeChild(loadingOverlay);
+      }
+      
+      // 检查画布是否为空
+      const ctx = canvas.getContext('2d');
+      const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      const hasData = Array.from(imageData.data).some(val => val !== 0);
+      
+      if (!hasData) {
+        console.warn("画布为空，创建占位符");
+        ctx.fillStyle = '#f5f5f5';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.strokeStyle = '#4285f4';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(0, 0, canvas.width, canvas.height);
+        
+        ctx.font = '14px Arial';
+        ctx.fillStyle = '#4285f4';
+        ctx.fillText('SnapShot 元素截图', 10, 30);
+      }
+      
+      const dataUrl = canvas.toDataURL(`image/${options.format || 'png'}`);
+      
+      // 显示成功提示
+      showNotification('截图成功！正在下载...', 'success');
+      
+      // 直接下载截图
+      downloadScreenshot(dataUrl, options);
+      
+      // 同时发送消息到popup（用于预览）
       try {
         chrome.runtime.sendMessage({
-          action: 'screenshotCaptured',
-          success: true,
-          message: '元素截图成功'
+          action: 'elementCaptured',
+          dataUrl: dataUrl
         });
       } catch (error) {
-        console.error("发送成功消息失败:", error);
+        console.error("发送截图消息失败:", error);
+        // 即使发送失败，下载仍然成功
       }
-    }
-    
-    return canvas;
-    
-  } catch (error) {
-    console.error("捕获元素失败:", error);
-    removeLoadingIndicator();
-    
-    // 通知popup截图失败
-    try {
-      chrome.runtime.sendMessage({
-        action: 'screenshotCaptured',
-        success: false,
-        error: error.message
-      });
-    } catch (msgError) {
-      console.error("发送错误消息失败:", msgError);
-    }
-    
-    throw error;
-  }
+    })
+    .catch(error => {
+      console.error("元素截图失败:", error);
+      
+      // 移除加载指示器
+      if (loadingOverlay && loadingOverlay.parentNode) {
+        loadingOverlay.parentNode.removeChild(loadingOverlay);
+      }
+      
+      // 显示错误提示
+      showNotification('截图失败: ' + error.message, 'error');
+      
+      // 发送错误消息到popup
+      try {
+        chrome.runtime.sendMessage({
+          action: 'elementCaptureFailed',
+          error: error.message
+        });
+      } catch (sendError) {
+        console.error("发送错误消息失败:", sendError);
+      }
+    });
 }
 
 // 备用截图方案
@@ -379,279 +911,350 @@ function useBackupCaptureMethod(element, rect) {
                 0, 0, canvas.width, canvas.height
               );
               
+              // 检查是否有有效内容
+              const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+              const data = imageData.data;
+              let hasContent = false;
+              
+              // 检查是否有非白色/非透明的像素
+              for (let i = 0; i < data.length; i += 4) {
+                const r = data[i];
+                const g = data[i + 1];
+                const b = data[i + 2];
+                const a = data[i + 3];
+                
+                if (a > 0 && !(r > 250 && g > 250 && b > 250)) {
+                  hasContent = true;
+                  break;
+                }
+              }
+              
+              if (!hasContent) {
+                console.warn("截图内容为空，使用元素克隆方案");
+                // 如果截图为空，尝试直接克隆元素内容
+                return createElementSnapshot(element, fullRect);
+              }
+              
               resolve(canvas);
               
             } catch (error) {
               console.error("处理截图图像失败:", error);
-              reject(new Error('处理截图图像失败: ' + error.message));
+              // 如果处理失败，尝试元素克隆方案
+              createElementSnapshot(element, fullRect).then(resolve).catch(reject);
             }
           };
           
           img.onerror = function() {
-            reject(new Error('无法加载截图图像'));
+            console.error("图像加载失败，使用元素克隆方案");
+            createElementSnapshot(element, fullRect).then(resolve).catch(reject);
           };
           
           img.src = response.dataUrl;
         } else {
           console.error("备用截图方案失败:", response ? response.error : '未知错误');
-          reject(new Error(response ? response.error : '备用截图方案失败'));
+          // 如果截图失败，尝试元素克隆方案
+          createElementSnapshot(element, rect).then(resolve).catch(reject);
         }
       });
     }, 100);
   });
 }
 
-// 下载canvas为图片
-function downloadCanvas(canvas, filename = 'screenshot') {
-  try {
-    const dataUrl = canvas.toDataURL('image/png');
-    const link = document.createElement('a');
-    link.download = `${filename}-${Date.now()}.png`;
-    link.href = dataUrl;
-    link.click();
-    console.log("截图下载成功");
-  } catch (error) {
-    console.error("下载截图失败:", error);
-  }
-}
-
-// 开始元素选择模式
-function startElementSelection(options = {}) {
-  console.log("开始元素选择模式");
-  
-  if (isSelectingElement) {
-    console.log("已经在选择模式中");
-    return;
-  }
-  
-  isSelectingElement = true;
-  
-  // 创建UI元素
-  const customCursor = createCustomCursor();
-  const instructionOverlay = createInstructionOverlay();
-  
-  // 保存原始光标样式
-  const originalCursor = document.body.style.cursor;
-  document.body.style.cursor = 'none';
-  
-  // 鼠标移动处理
-  const handleMouseMove = function(e) {
-    if (!isSelectingElement) return;
-    
-    // 更新自定义光标位置
-    if (customCursor) {
-      customCursor.style.left = e.clientX + 'px';
-      customCursor.style.top = e.clientY + 'px';
-    }
-    
-    // 获取鼠标下的元素
-    const element = document.elementFromPoint(e.clientX, e.clientY);
-    
-    if (element && element !== document.body && element !== document.documentElement) {
-      // 移除之前的高亮
-      removeHighlight();
+// 创建元素快照（最后的备用方案）
+function createElementSnapshot(element, rect) {
+  return new Promise((resolve) => {
+    try {
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d');
       
-      // 创建新的高亮
-      currentHighlight = createHighlight(element);
+      canvas.width = rect.width || 300;
+      canvas.height = rect.height || 200;
       
-
-    }
-  };
-  
-  // 点击处理
-  const handleClick = function(e) {
-    e.preventDefault();
-    e.stopPropagation();
-    
-    if (!isSelectingElement) return;
-    
-    const element = document.elementFromPoint(e.clientX, e.clientY);
-    
-    if (element) {
-      console.log("选中元素:", element);
-      captureElement(element, options);
-    }
-    
-    return false;
-  };
-  
-  // 键盘处理
-  const handleKeyDown = function(e) {
-    if (e.key === 'Escape') {
-      stopElementSelection();
+      // 不设置强制背景色，保持图片原始颜色
+      // 如果需要背景色，使用透明或根据图片内容自动判断
       
-      // 通知popup选择已取消
-      try {
-        chrome.runtime.sendMessage({
-          action: 'elementSelectionCancelled'
-        });
-      } catch (error) {
-        console.error("发送取消消息失败:", error);
+      // 获取元素的样式
+      const computedStyle = window.getComputedStyle(element);
+      const backgroundColor = computedStyle.backgroundColor;
+      
+      // 如果元素有背景色，绘制背景
+      if (backgroundColor && backgroundColor !== 'rgba(0, 0, 0, 0)' && backgroundColor !== 'transparent') {
+        ctx.fillStyle = backgroundColor;
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
       }
-    }
-  };
-  
-  // 注册事件监听器
-  document.addEventListener('mousemove', handleMouseMove);
-  document.addEventListener('click', handleClick, true);
-  document.addEventListener('keydown', handleKeyDown);
-  
-  // 清理函数
-  function stopElementSelection() {
-    console.log("停止元素选择模式");
-    
-    isSelectingElement = false;
-    
-
-    
-    // 移除事件监听器
-    document.removeEventListener('mousemove', handleMouseMove);
-    document.removeEventListener('click', handleClick, true);
-    document.removeEventListener('keydown', handleKeyDown);
-    
-    // 恢复光标
-    document.body.style.cursor = originalCursor;
-    
-    // 移除UI元素
-    if (customCursor && customCursor.parentNode) {
-      customCursor.parentNode.removeChild(customCursor);
-    }
-    
-    if (instructionOverlay && instructionOverlay.parentNode) {
-      instructionOverlay.parentNode.removeChild(instructionOverlay);
-    }
-    
-    // 移除高亮
-    removeHighlight();
-  }
-  
-  // 保存清理函数
-  elementSelectionCleanup = stopElementSelection;
-}
-
-// 监听来自popup的消息
-chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
-  console.log("Content script 收到消息:", request);
-  
-  try {
-    // 处理侧边栏消息类型
-    if (request.type) {
-      switch (request.type) {
-        case 'START_ELEMENT_SELECTION':
-          startElementSelection();
-          sendResponse({success: true});
-          return true;
-          
-        case 'SETTINGS_UPDATED':
-          // 处理设置更新
-          if (request.settings && typeof request.settings.sidebarEnabled !== 'undefined') {
-            const sidebar = document.getElementById('snapshot-sidebar');
-            if (sidebar) {
-              sidebar.style.display = request.settings.sidebarEnabled ? 'block' : 'none';
-            }
-          }
-          sendResponse({success: true});
-          return true;
-          
-        default:
-          // 继续处理原有的action类型消息
-          break;
+      
+      // 添加边框
+      const borderWidth = parseInt(computedStyle.borderWidth) || 1;
+      const borderColor = computedStyle.borderColor || '#cccccc';
+      
+      if (borderWidth > 0) {
+        ctx.strokeStyle = borderColor;
+        ctx.lineWidth = borderWidth;
+        ctx.strokeRect(borderWidth/2, borderWidth/2, canvas.width - borderWidth, canvas.height - borderWidth);
       }
-    }
-    
-    // 处理原有的action类型消息
-    switch (request.action) {
-      case 'selectElement':
-      case 'startElementSelection':
-        startElementSelection(request.options || {});
-        sendResponse({ success: true });
-        break;
+      
+      // 添加文本内容（如果有）
+      const textContent = element.textContent || element.innerText;
+      if (textContent && textContent.trim()) {
+        ctx.fillStyle = computedStyle.color || '#000000';
+        ctx.font = `${computedStyle.fontSize || '14px'} ${computedStyle.fontFamily || 'Arial'}`;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
         
-      case 'stopElementSelection':
-        if (elementSelectionCleanup) {
-          elementSelectionCleanup();
-          elementSelectionCleanup = null;
-        }
-        sendResponse({ success: true });
-        break;
+        // 简单的文本换行
+        const words = textContent.trim().split(' ');
+        let line = '';
+        let y = 20;
+        const lineHeight = parseInt(computedStyle.fontSize) || 14;
         
-      case 'captureFullPage':
-        chrome.runtime.sendMessage({
-          action: 'captureFullPage'
-        });
-        sendResponse({ success: true });
-        break;
-        
-      case 'captureVisibleArea':
-        chrome.runtime.sendMessage({
-          action: 'captureVisibleArea'
-        });
-        sendResponse({ success: true });
-        break;
-        
-      case 'captureArea':
-        startElementSelection(request.options || {});
-        sendResponse({ success: true });
-        break;
-        
-      case 'hideSidebarForScreenshot':
-        // 隐藏sidebar以避免在截图中出现
-        const sidebar = document.getElementById('snapshot-sidebar');
-        if (sidebar) {
-          sidebar.style.display = 'none';
-          sidebar.dataset.hiddenForScreenshot = 'true';
-        }
-        sendResponse({ success: true });
-        break;
-        
-      case 'screenshotCaptured':
-        if (request.imageData) {
-          // 恢复sidebar显示（如果之前隐藏了）
-          const sidebar = document.getElementById('snapshot-sidebar');
-          if (sidebar && sidebar.dataset.hiddenForScreenshot === 'true') {
-            sidebar.style.display = '';
-            sidebar.dataset.hiddenForScreenshot = 'false';
-          }
+        for (let i = 0; i < words.length && y < canvas.height - lineHeight; i++) {
+          const testLine = line + words[i] + ' ';
+          const metrics = ctx.measureText(testLine);
           
-          // 保存到历史记录
-          if (window.snapShotSidebar) {
-            const filename = generateFilename(request.type || 'screenshot');
-            window.snapShotSidebar.saveToHistory(request.imageData, request.type, filename);
-          }
-          
-          if (request.directDownload) {
-            // 直接下载截图
-            const link = document.createElement('a');
-            link.href = request.imageData;
-            link.download = generateFilename(request.type || 'screenshot');
-            document.body.appendChild(link);
-            link.click();
-            document.body.removeChild(link);
-            
-            console.log('截图已直接下载');
-            sendResponse({ success: true, message: '截图已下载' });
+          if (metrics.width > canvas.width - 20 && line !== '') {
+            ctx.fillText(line, 10, y);
+            line = words[i] + ' ';
+            y += lineHeight + 2;
           } else {
-            // 发送截图数据到编辑器
-            chrome.runtime.sendMessage({
-              action: 'openEditor',
-              imageData: request.imageData
-            });
-            sendResponse({ success: true });
+            line = testLine;
           }
         }
-        break;
-
         
-      default:
-        console.log("未知消息类型:", request.action);
-        sendResponse({ success: false, error: '未知消息类型' });
+        if (line && y < canvas.height - lineHeight) {
+          ctx.fillText(line, 10, y);
+        }
+      }
+      
+      // 添加标识
+      ctx.fillStyle = '#666666';
+      ctx.font = '10px Arial';
+      ctx.fillText('SnapShot Element Capture', 5, canvas.height - 5);
+      
+      resolve(canvas);
+      
+    } catch (error) {
+      console.error("创建元素快照失败:", error);
+      
+      // 最基本的占位符
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d');
+      canvas.width = 300;
+      canvas.height = 200;
+      
+      ctx.fillStyle = '#f5f5f5';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.strokeStyle = '#4285f4';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(1, 1, canvas.width - 2, canvas.height - 2);
+      
+      ctx.fillStyle = '#4285f4';
+      ctx.font = '16px Arial';
+      ctx.textAlign = 'center';
+      ctx.fillText('元素截图', canvas.width / 2, canvas.height / 2);
+      
+      resolve(canvas);
+    }
+  });
+}
+
+// 下载截图
+function downloadScreenshot(dataUrl, options = {}) {
+  try {
+    // 生成文件名
+    const date = new Date();
+    const timestamp = date.toISOString().replace(/[:.]/g, '-').slice(0, -5);
+    const format = options.format || 'png';
+    const filename = `snapshot-element-${timestamp}.${format}`;
+    
+    // 创建下载链接
+    const link = document.createElement('a');
+    link.href = dataUrl;
+    link.download = filename;
+    link.style.display = 'none';
+    
+    // 添加到页面并触发下载
+    document.body.appendChild(link);
+    link.click();
+    
+    // 清理
+    setTimeout(() => {
+      document.body.removeChild(link);
+    }, 100);
+    
+    console.log('截图下载已触发:', filename);
+    showNotification('截图已保存到下载文件夹', 'success');
+    
+  } catch (error) {
+    console.error('下载截图失败:', error);
+    showNotification('下载失败，请手动保存', 'error');
+    
+    // 如果直接下载失败，尝试通过background script下载
+    try {
+      chrome.runtime.sendMessage({
+        action: 'downloadScreenshot',
+        dataUrl: dataUrl,
+        filename: `snapshot-element-${Date.now()}.${options.format || 'png'}`
+      });
+    } catch (sendError) {
+      console.error('通过background下载也失败:', sendError);
+    }
+  }
+}
+
+// 显示通知
+function showNotification(message, type = 'info') {
+  const notification = document.createElement('div');
+  notification.style.cssText = `
+    position: fixed;
+    top: 10px;
+    left: 50%;
+    transform: translateX(-50%);
+    background-color: ${type === 'success' ? '#4caf50' : type === 'error' ? '#f44336' : '#2196f3'};
+    color: white;
+    padding: 12px 20px;
+    border-radius: 6px;
+    z-index: 2147483646;
+    font-size: 14px;
+    font-family: Arial, sans-serif;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.3);
+    opacity: 0;
+    transition: opacity 0.3s ease;
+  `;
+  notification.textContent = message;
+  
+  document.body.appendChild(notification);
+  
+  // 显示通知
+  setTimeout(() => notification.style.opacity = '1', 10);
+  
+  // 3秒后移除
+  setTimeout(() => {
+    notification.style.opacity = '0';
+    setTimeout(() => {
+      if (notification && notification.parentNode) {
+        notification.parentNode.removeChild(notification);
+      }
+    }, 300);
+  }, 3000);
+}
+
+// 监听来自popup和background的消息
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  console.log("Content script收到消息:", message);
+  
+  try {
+    // 处理来自sidebar的消息类型
+    if (message.type === "START_ELEMENT_SELECTION") {
+      console.log("收到START_ELEMENT_SELECTION消息，启动元素选择模式");
+      startElementSelection();
+      sendResponse({success: true});
+      return true;
+    }
+    
+    if (message.type === "START_IMAGE_DOWNLOAD_SELECTION") {
+      console.log("收到START_IMAGE_DOWNLOAD_SELECTION消息，启动图片批量下载选择模式");
+      startImageDownloadSelection();
+      sendResponse({success: true});
+      return true;
+    }
+    
+    if (message.action === "getPageDimensions") {
+      const dimensions = {
+        width: Math.max(
+          document.body.scrollWidth,
+          document.documentElement.scrollWidth,
+          document.body.offsetWidth,
+          document.documentElement.offsetWidth,
+          document.body.clientWidth,
+          document.documentElement.clientWidth
+        ),
+        height: Math.max(
+          document.body.scrollHeight,
+          document.documentElement.scrollHeight,
+          document.body.offsetHeight,
+          document.documentElement.offsetHeight,
+          document.body.clientHeight,
+          document.documentElement.clientHeight
+        )
+      };
+      
+      sendResponse(dimensions);
+      
+    } else if (message.action === "selectElement") {
+      console.log("收到selectElement消息，启动元素选择模式");
+      
+      // 确保html2canvas已加载
+      injectHTML2Canvas()
+        .then(() => {
+          console.log("HTML2Canvas已加载，开始元素选择");
+          startElementSelection(message.options || {});
+          sendResponse({success: true});
+        })
+        .catch(error => {
+          console.error("HTML2Canvas加载失败:", error);
+          sendResponse({success: false, error: "HTML2Canvas库加载失败: " + error.message});
+        });
+      
+      return true; // 异步响应
+      
+    } else if (message.action === "injectHTML2Canvas") {
+      injectHTML2Canvas()
+        .then(() => {
+          sendResponse({success: true});
+        })
+        .catch(error => {
+          sendResponse({success: false, error: error.message});
+        });
+      
+      return true; // 异步响应
+      
+    } else if (message.action === "toggleAutoCapture") {
+      autoCapture.enabled = message.enabled;
+      
+      if (!autoCapture.enabled && autoCapture.timer) {
+        clearTimeout(autoCapture.timer);
+        autoCapture.timer = null;
+      }
+      
+      sendResponse({success: true, enabled: autoCapture.enabled});
     }
   } catch (error) {
     console.error("处理消息时出错:", error);
-    sendResponse({ success: false, error: error.message });
+    sendResponse({success: false, error: error.message});
   }
   
   return true; // 保持消息通道开放
 });
 
-console.log("SnapShot content script 加载完成");
+// 页面卸载时清理
+window.addEventListener('beforeunload', function() {
+  if (elementSelectionCleanup) {
+    elementSelectionCleanup();
+  }
+});
+
+console.log("SnapShot content script已加载完成");
+
+// 初始化侧边栏
+if (typeof SnapShotSidebar !== 'undefined') {
+  console.log("初始化SnapShot侧边栏");
+  window.snapShotSidebar = new SnapShotSidebar();
+} else {
+  console.log("等待SnapShotSidebar类加载...");
+  // 等待sidebar.js加载完成
+  const checkSidebar = setInterval(() => {
+    if (typeof SnapShotSidebar !== 'undefined') {
+      console.log("SnapShotSidebar类已加载，初始化侧边栏");
+      window.snapShotSidebar = new SnapShotSidebar();
+      clearInterval(checkSidebar);
+    }
+  }, 100);
+  
+  // 5秒超时
+  setTimeout(() => {
+    clearInterval(checkSidebar);
+    if (typeof SnapShotSidebar === 'undefined') {
+      console.warn("SnapShotSidebar类加载超时");
+    }
+  }, 5000);
+}
