@@ -430,49 +430,51 @@ function startImageDownloadSelection() {
 // 批量下载图片
 async function downloadAllImages(images) {
   console.log(`开始批量下载 ${images.length} 张图片`);
-  
-  let downloadedCount = 0;
-  const totalCount = images.length;
-  
+
+  // 收集要下载的项目，交给 background.js 处理（避免 a[download] 跨域失败）
+  const items = [];
   for (let i = 0; i < images.length; i++) {
     const img = images[i];
-    try {
-      console.log(`正在下载第 ${i + 1}/${totalCount} 张图片:`, img.src);
-      
-      // 使用现有的图片捕获函数
-      const imageData = await captureImageElementDirectly(img);
-      
-      if (imageData) {
-        // 创建下载链接
-        const link = document.createElement('a');
-        link.href = imageData;
-        
-        // 生成文件名
-        const fileName = generateImageFileName(img, i);
-        link.download = fileName;
-        
-        // 触发下载
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-        
-        downloadedCount++;
-        console.log(`成功下载: ${fileName}`);
-      }
-    } catch (error) {
-      console.error(`下载第 ${i + 1} 张图片失败:`, error);
+
+    // 尽量取实际使用的资源
+    const raw = (img.currentSrc || img.src || '').trim();
+    let src = '';
+    try { src = new URL(raw, document.baseURI).href; } catch (e) { console.warn('无法解析 URL，跳过:', raw); continue; }
+    if (!src) {
+      console.log('跳过空 src 的图片');
+      continue;
     }
-    
-    // 添加短暂延迟，避免浏览器阻塞
-    await new Promise(resolve => setTimeout(resolve, 100));
+
+    if (src.startsWith('http://') || src.startsWith('https://') || src.startsWith('data:')) {
+      const fileName = generateImageFileName ? generateImageFileName(img, i) : (`image-${i + 1}.png`);
+      items.push({ url: src, filename: fileName });
+    } else if (src.startsWith('blob:')) {
+      // blob: URL 无法在 background 直接下载（页面作用域），先跳过
+      console.warn('跳过 blob: 图片，无法直接下载:', src);
+      // 可在后续版本加入在页面上下文 fetch->dataURL 的兜底
+    } else {
+      console.warn('未知协议，跳过:', src);
+    }
   }
-  
-  console.log(`批量下载完成: ${downloadedCount}/${totalCount} 张图片成功下载`);
-  
-  if (downloadedCount > 0) {
-    alert(`成功下载 ${downloadedCount}/${totalCount} 张图片`);
-  } else {
-    alert("没有成功下载任何图片");
+
+  if (items.length === 0) {
+    alert('没有可下载的图片');
+    return;
+  }
+
+  // 发送到 background 进行下载
+  try {
+    const res = await new Promise((resolve) => {
+      chrome.runtime.sendMessage({ action: 'downloadImageBatch', items }, (resp) => resolve(resp));
+    });
+    if (res && res.success) {
+      alert(`已开始下载 ${res.successCount}/${res.total} 张图片`);
+    } else {
+      alert('批量下载启动失败：' + (res?.error || '未知错误'));
+    }
+  } catch (e) {
+    console.error('发送批量下载消息失败:', e);
+    alert('批量下载消息发送失败');
   }
 }
 

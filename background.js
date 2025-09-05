@@ -69,6 +69,52 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         downloadImage(message.dataUrl, message.filename, message.format);
         sendResponse({ success: true });
         break;
+
+      case 'downloadImageBatch':
+        try {
+          const items = Array.isArray(message.items) ? message.items : [];
+          if (items.length === 0) {
+            sendResponse({ success: false, error: '空的下载列表' });
+            break;
+          }
+          let successCount = 0;
+          let doneCount = 0;
+
+          const finish = () => {
+            if (doneCount === items.length) {
+              sendResponse({ success: true, successCount, total: items.length });
+            }
+          };
+
+          items.forEach((it) => {
+            // 跳过无效或 blob: 源
+            if (!it || !it.url || typeof it.url !== 'string' || it.url.startsWith('blob:')) {
+              doneCount++;
+              finish();
+              return;
+            }
+            chrome.downloads.download(
+              {
+                url: it.url,
+                filename: it.filename || ('image-' + Date.now() + '.png'),
+                saveAs: false
+              },
+              (downloadId) => {
+                if (!chrome.runtime.lastError && downloadId) {
+                  successCount++;
+                } else {
+                  console.warn('下载失败: ', chrome.runtime.lastError?.message, it.url);
+                }
+                doneCount++;
+                finish();
+              }
+            );
+          });
+        } catch (e) {
+          console.error('批量下载异常:', e);
+          sendResponse({ success: false, error: e.message });
+        }
+        return true;
         
       case 'downloadScreenshot':
         downloadScreenshot(message.dataUrl, message.filename);
