@@ -1105,6 +1105,9 @@ for (let i = 0; i < this.btns.length; i++) {
 
     getCSS() {
         return `
+        button{
+        margin-left: 0 !important;
+        }
             button+button{
             margin-left: 0 !important;
             }

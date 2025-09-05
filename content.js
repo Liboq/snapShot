@@ -808,6 +808,33 @@ function captureElement(element, options = {}) {
         ctx.fillText('SnapShot 元素截图', 10, 30);
       }
       
+      // 自适应提亮：仅在整体偏暗时轻微提升亮度，避免“发灰/发暗”
+      try {
+        const sampleStep = Math.max(1, Math.floor((canvas.width * canvas.height) / 200000)); // 采样步长，控制性能
+        const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        const data = imgData.data;
+        let sumY = 0, count = 0;
+        for (let i = 0; i < data.length; i += 4 * sampleStep) {
+          const r = data[i], g = data[i + 1], b = data[i + 2];
+          // sRGB 明度近似
+          sumY += 0.2126 * r + 0.7152 * g + 0.0722 * b;
+          count++;
+        }
+        const avgLuma = count ? (sumY / count) / 255 : 0.6;
+        if (avgLuma < 0.52) {
+          // 轻微提亮，避免过曝；对所有像素提升约 12%-18%
+          const factor = avgLuma < 0.4 ? 1.18 : 1.12;
+          for (let i = 0; i < data.length; i += 4) {
+            data[i] = Math.min(255, data[i] * factor);
+            data[i + 1] = Math.min(255, data[i + 1] * factor);
+            data[i + 2] = Math.min(255, data[i + 2] * factor);
+          }
+          ctx.putImageData(imgData, 0, 0);
+        }
+      } catch (e) {
+        console.warn('亮度自适应处理失败，按原图导出:', e);
+      }
+
       const dataUrl = canvas.toDataURL(`image/${options.format || 'png'}`);
       
       // 显示成功提示
@@ -1157,6 +1184,55 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       console.log("收到START_IMAGE_DOWNLOAD_SELECTION消息，启动图片批量下载选择模式");
       startImageDownloadSelection();
       sendResponse({success: true});
+      return true;
+    }
+
+    // 截图前隐藏侧边栏与 snapdom 覆盖UI，截图后再恢复
+    if (message.action === "hideSidebarForScreenshot") {
+      try {
+        const toHide = Array.from(document.querySelectorAll('[id^="snapdom-"]'));
+        const sidebar = document.querySelector('#snapShotSidebar, .snapShotSidebar');
+        if (sidebar) toHide.push(sidebar);
+        toHide.forEach(el => {
+          if (!el) return;
+          el.dataset.__snapPrevVis = el.style.visibility || '';
+          el.dataset.__snapPrevDisp = el.style.display || '';
+          el.style.visibility = 'hidden';
+          el.style.display = 'none';
+        });
+        sendResponse && sendResponse({ success: true });
+      } catch (e) {
+        console.warn('隐藏截图遮罩失败:', e);
+        sendResponse && sendResponse({ success: false, error: e.message });
+      }
+      return true;
+    }
+
+    if (message.action === "showSidebarAfterScreenshot") {
+      try {
+        const restoreEl = (el) => {
+          if (!el) return;
+          if (el.dataset.__snapPrevVis !== undefined) {
+            el.style.visibility = el.dataset.__snapPrevVis;
+            delete el.dataset.__snapPrevVis;
+          } else {
+            el.style.visibility = '';
+          }
+          if (el.dataset.__snapPrevDisp !== undefined) {
+            el.style.display = el.dataset.__snapPrevDisp;
+            delete el.dataset.__snapPrevDisp;
+          } else {
+            el.style.display = '';
+          }
+        };
+        Array.from(document.querySelectorAll('[id^="snapdom-"]')).forEach(restoreEl);
+        const sidebar = document.querySelector('#snapShotSidebar, .snapShotSidebar');
+        if (sidebar) restoreEl(sidebar);
+        sendResponse && sendResponse({ success: true });
+      } catch (e) {
+        console.warn('恢复截图遮罩失败:', e);
+        sendResponse && sendResponse({ success: false, error: e.message });
+      }
       return true;
     }
     

@@ -602,15 +602,22 @@ function captureElementImage(rect, options = {}, sendResponse) {
     }
     
     const tabId = tabs[0].id;
-    
-    // 先截取整个可视区域
-    chrome.tabs.captureVisibleTab(null, { format: 'png' }, (dataUrl) => {
-      if (chrome.runtime.lastError) {
-        sendResponse({ success: false, error: chrome.runtime.lastError.message });
-      } else {
-        // 处理图像，裁剪出元素部分
-        processElementImage(dataUrl, rect, options, sendResponse);
-      }
+
+    // 截图前隐藏侧边栏与选择遮罩（由 content.js 处理）
+    chrome.tabs.sendMessage(tabId, { action: 'hideSidebarForScreenshot' }, () => {
+      setTimeout(() => {
+        chrome.tabs.captureVisibleTab(null, { format: 'png' }, (dataUrl) => {
+          // 截图后立即恢复
+          chrome.tabs.sendMessage(tabId, { action: 'showSidebarAfterScreenshot' });
+
+          if (chrome.runtime.lastError) {
+            sendResponse({ success: false, error: chrome.runtime.lastError.message });
+          } else {
+            // 处理图像，裁剪出元素部分
+            processElementImage(dataUrl, rect, options, sendResponse);
+          }
+        });
+      }, 120); // 稍等以确保遮罩/高亮隐藏完成
     });
   });
 }
