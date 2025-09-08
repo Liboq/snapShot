@@ -561,10 +561,15 @@ function captureImageElementDirectly(imgElement) {
                 ctx.imageSmoothingEnabled = true;
                 ctx.imageSmoothingQuality = 'high';
                 
-                // 绘制截图，保持原始颜色
+                // 绘制截图，保持原始颜色（注意 DPR 换算）
+                const dpr = window.devicePixelRatio || 1;
+                const sx = Math.floor(rect.left * dpr);
+                const sy = Math.floor(rect.top * dpr);
+                const sw = Math.ceil(rect.width * dpr);
+                const sh = Math.ceil(rect.height * dpr);
                 ctx.drawImage(
                   img,
-                  Math.floor(rect.left), Math.floor(rect.top), Math.ceil(rect.width), Math.ceil(rect.height),
+                  sx, sy, sw, sh,
                   0, 0, canvas.width, canvas.height
                 );
                 
@@ -933,10 +938,15 @@ function useBackupCaptureMethod(element, rect) {
               ctx.imageSmoothingEnabled = true;
               ctx.imageSmoothingQuality = 'high';
               
-              // 精确裁剪元素区域
+              // 精确裁剪元素区域（注意 DPR 换算）
+              const dpr = window.devicePixelRatio || 1;
+              const sx = Math.floor(fullRect.left * dpr);
+              const sy = Math.floor(fullRect.top * dpr);
+              const sw = Math.ceil(fullRect.width * dpr);
+              const sh = Math.ceil(fullRect.height * dpr);
               ctx.drawImage(
                 img,
-                fullRect.left, fullRect.top, fullRect.width, fullRect.height,
+                sx, sy, sw, sh,
                 0, 0, canvas.width, canvas.height
               );
               
@@ -1190,8 +1200,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     // 截图前隐藏侧边栏与 snapdom 覆盖UI，截图后再恢复
     if (message.action === "hideSidebarForScreenshot") {
       try {
-        const toHide = Array.from(document.querySelectorAll('[id^="snapdom-"]'));
-        const sidebar = document.querySelector('#snapShotSidebar, .snapShotSidebar');
+        const toHide = Array.from(document.querySelectorAll('[id^="snapdom-"], [data-snapdom], [data-snapdom-ui], #snapdom-sandbox'));
+        const sidebar = document.querySelector('#snapShotSidebar, .snapShotSidebar, #snapshot-sidebar, .snapshot-sidebar');
         if (sidebar) toHide.push(sidebar);
         toHide.forEach(el => {
           if (!el) return;
@@ -1225,8 +1235,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             el.style.display = '';
           }
         };
-        Array.from(document.querySelectorAll('[id^="snapdom-"]')).forEach(restoreEl);
-        const sidebar = document.querySelector('#snapShotSidebar, .snapShotSidebar');
+        Array.from(document.querySelectorAll('[id^="snapdom-"], [data-snapdom], [data-snapdom-ui], #snapdom-sandbox')).forEach(restoreEl);
+        const sidebar = document.querySelector('#snapShotSidebar, .snapShotSidebar, #snapshot-sidebar, .snapshot-sidebar');
         if (sidebar) restoreEl(sidebar);
         sendResponse && sendResponse({ success: true });
       } catch (e) {
@@ -1236,6 +1246,132 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       return true;
     }
     
+    if (message.action === "snapdomFullPageToPng") {
+      try {
+        // 优先尝试使用新版 snapdom 直接整页导出
+        const el = document.documentElement || document.body;
+        const snap = window.snapdom || window.SnapDOM;
+        if (snap && typeof snap.toPng === 'function') {
+          const opts = Object.assign(
+            {
+              backgroundColor: (message.options && message.options.backgroundColor) || 'transparent',
+              useCORS: true,
+              allowTaint: true,
+              fullPage: true,
+              // 重要：snapdom 内部已按 DPR 处理，这里固定为 1，避免双重缩放导致整页图变小/留白
+              scale: 1
+            },
+            {}
+          );
+          // 在截图前临时隐藏页面内的所有浮层（position: fixed），避免出现在整页图中
+          const hiddenFixed = [];
+          try {
+            const all = document.body.getElementsByTagName('*');
+            for (let i = 0; i < all.length; i++) {
+              const node = all[i];
+              // 跳过我们自身的 UI（已在其它分支隐藏）
+              if (node.id && (node.id.startsWith('snapdom-') || node.id === 'snapshot-sidebar')) continue;
+              const cs = window.getComputedStyle(node);
+              if (cs && cs.position === 'fixed' && cs.visibility !== 'hidden' && cs.display !== 'none') {
+                node.dataset.__snapPrevVis = node.style.visibility || '';
+                node.dataset.__snapPrevDisp = node.style.display || '';
+                node.style.visibility = 'hidden';
+                node.style.display = 'none';
+                hiddenFixed.push(node);
+              }
+            }
+          } catch (e) {
+            console.warn('隐藏 fixed 元素时出错:', e);
+          }
+          // 等一帧，确保遮罩/侧栏已隐藏
+          requestAnimationFrame(async () => {
+            try {
+              const png = await snap.toPng(el, opts);
+              // 截图后恢复 fixed 元素
+              try {
+                hiddenFixed.forEach(node => {
+                  if (!node) return;
+                  if (node.dataset.__snapPrevVis !== undefined) {
+                    node.style.visibility = node.dataset.__snapPrevVis;
+                    delete node.dataset.__snapPrevVis;
+                  } else {
+                    node.style.visibility = '';
+                  }
+                  if (node.dataset.__snapPrevDisp !== undefined) {
+                    node.style.display = node.dataset.__snapPrevDisp;
+                    delete node.dataset.__snapPrevDisp;
+                  } else {
+                    node.style.display = '';
+                  }
+                });
+              } catch (e) {
+                console.warn('恢复 fixed 元素失败:', e);
+              }
+              // 如果要求直接下载，则在页面上下文触发下载，避免向 background 传输超大的 dataURL
+              if (message.options && message.options.directDownload) {
+                try {
+                  // 用 dataURL 转 Blob，避免 fetch 大 dataURL 的兼容/内存问题
+                  const dataURLToBlob = (dataUrl) => {
+                    const parts = dataUrl.split(',');
+                    const mime = (parts[0].match(/data:(.*?);base64/) || [])[1] || 'image/png';
+                    const binary = atob(parts[1] || '');
+                    const len = binary.length;
+                    const bytes = new Uint8Array(len);
+                    for (let i = 0; i < len; i++) bytes[i] = binary.charCodeAt(i);
+                    return new Blob([bytes], { type: mime });
+                  };
+                  const blob = dataURLToBlob(png);
+                  const url = URL.createObjectURL(blob);
+                  const a = document.createElement('a');
+                  const ts = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+                  a.href = url;
+                  a.download = `SnapShot-整页截图-${ts}.png`;
+                  a.style.display = 'none';
+                  document.body.appendChild(a);
+                  a.click();
+                  setTimeout(() => {
+                    URL.revokeObjectURL(url);
+                    a.remove();
+                  }, 2000);
+                } catch (e) {
+                  // 兜底：退回到直接用 dataURL 触发下载
+                  try { downloadScreenshot(png, { format: 'png' }); } catch (_) {}
+                }
+                sendResponse({ success: true, done: true });
+              } else {
+                sendResponse({ success: true, dataUrl: png });
+              }
+            } catch (e) {
+              // 截图异常也要恢复 fixed 元素
+              try {
+                (hiddenFixed || []).forEach(node => {
+                  if (!node) return;
+                  if (node.dataset.__snapPrevVis !== undefined) {
+                    node.style.visibility = node.dataset.__snapPrevVis;
+                    delete node.dataset.__snapPrevVis;
+                  } else {
+                    node.style.visibility = '';
+                  }
+                  if (node.dataset.__snapPrevDisp !== undefined) {
+                    node.style.display = node.dataset.__snapPrevDisp;
+                    delete node.dataset.__snapPrevDisp;
+                  } else {
+                    node.style.display = '';
+                  }
+                });
+              } catch (_) {}
+              sendResponse({ success: false, error: e && e.message ? e.message : String(e) });
+            }
+          });
+        } else {
+          sendResponse({ success: false, error: 'snapdom-not-available' });
+        }
+      } catch (e) {
+        sendResponse({ success: false, error: e.message || String(e) });
+      }
+      return true; // 异步响应
+    }
+
     if (message.action === "getPageDimensions") {
       const dimensions = {
         width: Math.max(

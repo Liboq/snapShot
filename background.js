@@ -162,6 +162,9 @@ function captureVisibleTab(options = {}, sendResponse) {
               console.log("可见区域捕获成功");
               // 设置截图类型用于文件名生成
               options.type = 'visible';
+              if (typeof options.directDownload === 'undefined') {
+                options.directDownload = true;
+              }
               processImage(dataUrl, options, sendResponse);
             }
           });
@@ -185,9 +188,46 @@ function captureFullPage(options = {}, sendResponse) {
     
     // 设置截图类型用于文件名生成
     options.type = 'fullpage';
-    
-    // 使用滚动截图方法
-    captureScrollingPage(activeTab, options, sendResponse);
+    if (typeof options.directDownload === 'undefined') {
+      options.directDownload = true;
+    }
+
+    // 优先通过 content 脚本使用 snapdom 生成整页 PNG；失败则回退滚动拼接
+    chrome.tabs.sendMessage(activeTab.id, { action: 'hideSidebarForScreenshot' }, () => {
+      setTimeout(() => {
+        let responded = false;
+        const fallbackTimer = setTimeout(() => {
+          if (responded) return;
+          // 超时回退：恢复侧栏并滚动拼接
+          chrome.tabs.sendMessage(activeTab.id, { action: 'showSidebarAfterScreenshot' }, () => {
+            captureScrollingPage(activeTab, options, sendResponse);
+          });
+        }, 20000);
+        chrome.tabs.sendMessage(activeTab.id, { action: 'snapdomFullPageToPng', options }, (res) => {
+          responded = true;
+          clearTimeout(fallbackTimer);
+          const hasError = chrome.runtime.lastError;
+          if (hasError || !res || !res.success || !res.dataUrl) {
+            // 失败则恢复后回退到滚动截图
+            chrome.tabs.sendMessage(activeTab.id, { action: 'showSidebarAfterScreenshot' }, () => {
+              captureScrollingPage(activeTab, options, sendResponse);
+            });
+            return;
+          }
+          // 成功：恢复后处理图片或已在内容页直接下载
+          chrome.tabs.sendMessage(activeTab.id, { action: 'showSidebarAfterScreenshot' }, () => {
+            if (res && res.dataUrl) {
+              processImage(res.dataUrl, options, sendResponse);
+            } else if (res && res.done) {
+              try { sendResponse({ success: true }); } catch (_) {}
+            } else {
+              // 异常结果，回退滚动拼接
+              captureScrollingPage(activeTab, options, sendResponse);
+            }
+          });
+        });
+      }, 100);
+    });
   });
 }
 
@@ -266,6 +306,34 @@ function captureScrollingPage(tab, options, sendResponse) {
     
     const pageInfo = results[0].result;
     console.log("页面信息:", pageInfo);
+
+    // 就地定义失败处理，闭包捕获 tab 与 pageInfo，避免未定义变量错误
+    function finishCapture(errorMsg) {
+      // 恢复原始滚动位置和 fixed 元素，并恢复侧边栏
+      chrome.scripting.executeScript({
+        target: { tabId: tab.id },
+        function: function(originalScrollX, originalScrollY) {
+          // 恢复滚动位置
+          window.scrollTo(originalScrollX, originalScrollY);
+          // 恢复 fixed/sticky 元素
+          if (window.snapShotFixedElements) {
+            window.snapShotFixedElements.forEach(item => {
+              item.element.style.removeProperty('display');
+              if (item.originalDisplay !== 'none') {
+                item.element.style.display = item.originalDisplay;
+              }
+            });
+            delete window.snapShotFixedElements;
+          }
+        },
+        args: [pageInfo.originalScrollX, pageInfo.originalScrollY]
+      }, () => {
+        chrome.tabs.sendMessage(tab.id, { action: 'showSidebarAfterScreenshot' });
+        try {
+          sendResponse({ success: false, error: errorMsg || "滚动截图失败" });
+        } catch (_) {}
+      });
+    }
     
     // 如果页面高度小于等于视口高度，直接截图
     if (pageInfo.pageHeight <= pageInfo.viewportHeight) {
@@ -402,6 +470,8 @@ function captureScrollingPage(tab, options, sendResponse) {
         args: [pageInfo.originalScrollX, pageInfo.originalScrollY]
       });
       
+      // 恢复侧边栏后再进行拼接
+      chrome.tabs.sendMessage(tab.id, { action: 'showSidebarAfterScreenshot' });
       // 在background script中拼接图片
       stitchImagesInBackground(screenshots, pageInfo, options, sendResponse);
     }
@@ -669,17 +739,9 @@ function processImage(dataUrl, options, sendResponse) {
   try {
     // 如果需要直接下载
     if (options.directDownload) {
-      chrome.tabs.query({active: true, currentWindow: true}, (tabs) => {
-        if (tabs.length > 0) {
-          chrome.tabs.sendMessage(tabs[0].id, {
-            action: 'screenshotCaptured',
-            imageData: dataUrl,
-            directDownload: true,
-            type: options.type || 'screenshot'
-          });
-        }
-      });
-      sendResponse({ success: true });
+      const filename = `${generateFilename(options.type || 'screenshot')}.png`;
+      // 直接使用 downloads API 下载，避免依赖 content 监听
+      downloadScreenshot(dataUrl, filename, sendResponse);
       return;
     }
     
