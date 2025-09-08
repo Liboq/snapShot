@@ -126,10 +126,24 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         break;
         
       case 'elementCaptured':
-        // 转发消息给popup
+        // 保存到历史并转发
+        try {
+          saveHistoryItem(message.dataUrl, 'element', `${generateFilename('element')}.png`);
+        } catch (_) {}
         forwardToPopup(message);
         break;
         
+      case 'recordHistory':
+        try {
+          const type = message.hType || message.type || 'screenshot';
+          const filename = message.filename || `${generateFilename(type)}.png`;
+          saveHistoryItem(message.dataUrl, type, filename);
+          sendResponse({ success: true });
+        } catch (e) {
+          sendResponse({ success: false, error: e.message });
+        }
+        break;
+
       default:
         console.log('未知消息类型:', message.action);
         sendResponse({ success: false, error: '未知消息类型' });
@@ -152,21 +166,59 @@ function captureVisibleTab(options = {}, sendResponse) {
       chrome.tabs.sendMessage(tabs[0].id, {
         action: 'hideSidebarForScreenshot'
       }, () => {
-        // 等待sidebar隐藏后再截图
+        // 等待sidebar隐藏后先尝试使用 snapdom，在内容页裁剪出“可见区”；失败再回退到浏览器自带截图
         setTimeout(() => {
-          chrome.tabs.captureVisibleTab(null, { format: 'png' }, (dataUrl) => {
-            if (chrome.runtime.lastError) {
-              console.error("捕获可见区域失败:", chrome.runtime.lastError);
-              sendResponse({ success: false, error: chrome.runtime.lastError.message });
-            } else {
-              console.log("可见区域捕获成功");
-              // 设置截图类型用于文件名生成
+          const activeTabId = tabs[0].id;
+          let responded = false;
+          const fallbackTimer = setTimeout(() => {
+            if (responded) return;
+            // 回退：恢复侧栏后用 captureVisibleTab
+            chrome.tabs.sendMessage(activeTabId, { action: 'showSidebarAfterScreenshot' }, () => {
+              chrome.tabs.captureVisibleTab(null, { format: 'png' }, (dataUrl) => {
+                if (chrome.runtime.lastError) {
+                  console.error("捕获可见区域失败:", chrome.runtime.lastError);
+                  sendResponse({ success: false, error: chrome.runtime.lastError.message });
+                } else {
+                  console.log("可见区域捕获成功(回退)");
+                  options.type = 'visible';
+                  if (typeof options.directDownload === 'undefined') {
+                    options.directDownload = true;
+                  }
+                  processImage(dataUrl, options, sendResponse);
+                }
+              });
+            });
+          }, 8000); // 8秒超时回退
+          chrome.tabs.sendMessage(activeTabId, { action: 'snapdomVisibleToPng', options }, (res) => {
+            responded = true;
+            clearTimeout(fallbackTimer);
+            // 成功或失败都先恢复侧栏
+            chrome.tabs.sendMessage(activeTabId, { action: 'showSidebarAfterScreenshot' }, () => {
+              const hasError = chrome.runtime.lastError;
+              if (hasError || !res || !res.success || !res.dataUrl) {
+                // 回退
+                chrome.tabs.captureVisibleTab(null, { format: 'png' }, (dataUrl) => {
+                  if (chrome.runtime.lastError) {
+                    console.error("捕获可见区域失败:", chrome.runtime.lastError);
+                    sendResponse({ success: false, error: chrome.runtime.lastError.message });
+                  } else {
+                    console.log("可见区域捕获成功(回退)");
+                    options.type = 'visible';
+                    if (typeof options.directDownload === 'undefined') {
+                      options.directDownload = true;
+                    }
+                    processImage(dataUrl, options, sendResponse);
+                  }
+                });
+                return;
+              }
+              // 使用 snapdom 结果
               options.type = 'visible';
               if (typeof options.directDownload === 'undefined') {
                 options.directDownload = true;
               }
-              processImage(dataUrl, options, sendResponse);
-            }
+              processImage(res.dataUrl, options, sendResponse);
+            });
           });
         }, 100); // 等待100ms确保sidebar完全隐藏
       });
@@ -740,6 +792,8 @@ function processImage(dataUrl, options, sendResponse) {
     // 如果需要直接下载
     if (options.directDownload) {
       const filename = `${generateFilename(options.type || 'screenshot')}.png`;
+      // 先保存历史，再下载
+      try { saveHistoryItem(dataUrl, options.type || 'screenshot', filename); } catch (_) {}
       // 直接使用 downloads API 下载，避免依赖 content 监听
       downloadScreenshot(dataUrl, filename, sendResponse);
       return;
@@ -777,6 +831,10 @@ function processImage(dataUrl, options, sendResponse) {
         ctx.drawImage(img, shadowSize, shadowSize, width, height);
         
         const processedDataUrl = canvas.toDataURL(`image/${options.format || 'png'}`);
+        try { 
+          const fname = `${generateFilename(options.type || 'screenshot')}.png`;
+          saveHistoryItem(processedDataUrl, options.type || 'screenshot', fname);
+        } catch (_) {}
         sendResponse({ success: true, dataUrl: processedDataUrl });
         
       } catch (error) {
@@ -787,6 +845,10 @@ function processImage(dataUrl, options, sendResponse) {
     
     img.onerror = function() {
       console.error("图像加载失败");
+      try { 
+        const fname = `${generateFilename(options.type || 'screenshot')}.png`;
+        saveHistoryItem(dataUrl, options.type || 'screenshot', fname);
+      } catch (_) {}
       sendResponse({ success: true, dataUrl: dataUrl });
     };
     
@@ -794,6 +856,10 @@ function processImage(dataUrl, options, sendResponse) {
     
   } catch (error) {
     console.error("图像处理异常:", error);
+    try { 
+      const fname = `${generateFilename(options.type || 'screenshot')}.png`;
+      saveHistoryItem(dataUrl, options.type || 'screenshot', fname);
+    } catch (_) {}
     sendResponse({ success: true, dataUrl: dataUrl });
   }
 }
@@ -882,6 +948,82 @@ function forwardToPopup(message) {
     });
   } catch (error) {
     console.error('转发消息失败:', error);
+  }
+}
+
+/**
+ * 将截图写入历史（最多50条，最新在前）
+ */
+function saveHistoryItem(dataUrl, type, filename) {
+  try {
+    // 压缩为缩略图再入库，避免 storage 超限
+    const doSave = (finalUrl) => {
+      try {
+        const item = {
+          dataUrl: finalUrl || dataUrl,
+          type: type || 'screenshot',
+          filename: filename || 'screenshot.png',
+          timestamp: Date.now()
+        };
+        chrome.storage.local.get(['screenshotHistory'], (result) => {
+          const history = (result && Array.isArray(result.screenshotHistory)) ? result.screenshotHistory : [];
+          history.unshift(item);
+          if (history.length > 50) history.splice(50);
+          chrome.storage.local.set({ screenshotHistory: history }, () => {
+            try {
+              chrome.runtime.sendMessage({ action: 'HISTORY_UPDATED' });
+            } catch (_) {}
+          });
+        });
+      } catch (e) {
+        console.warn('保存历史失败:', e);
+      }
+    };
+
+    // 尝试压缩
+    const img = new Image();
+    img.onload = function () {
+      try {
+        const maxW = 1280;
+        const maxH = 2400;
+        let w = img.naturalWidth || img.width;
+        let h = img.naturalHeight || img.height;
+        const scale = Math.min(1, Math.min(maxW / Math.max(1, w), maxH / Math.max(1, h)));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(w * scale));
+        canvas.height = Math.max(1, Math.round(h * scale));
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+        // 优先 webp，其次 jpg，必要时降质
+        let out;
+        try { out = canvas.toDataURL('image/webp', 0.85); } catch (_) {}
+        if (!out) {
+          try { out = canvas.toDataURL('image/jpeg', 0.85); } catch (_) {}
+        }
+        if (!out) {
+          out = canvas.toDataURL('image/png');
+        }
+        // 若依然过大，逐步降低质量
+        let q = 0.8;
+        while (out && out.length > 4800000 && q >= 0.5) {
+          try {
+            out = canvas.toDataURL('image/jpeg', q);
+          } catch (_) { break; }
+          q -= 0.1;
+        }
+        doSave(out);
+      } catch (e) {
+        console.warn('缩略图生成失败，直接写入原图:', e);
+        doSave(dataUrl);
+      }
+    };
+    img.onerror = function () {
+      doSave(dataUrl);
+    };
+    img.src = dataUrl;
+  } catch (e) {
+    console.warn('保存历史失败:', e);
   }
 }
 

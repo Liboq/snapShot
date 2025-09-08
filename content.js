@@ -718,6 +718,23 @@ function captureElement(element, options = {}) {
   
   loadingOverlay.appendChild(spinner);
   document.body.appendChild(loadingOverlay);
+  // 临时隐藏页面内所有 position: fixed 元素，避免遮挡
+  let __hiddenFixedForElementShot = [];
+  try {
+    const all = document.body ? document.body.getElementsByTagName('*') : [];
+    for (let i = 0; i < all.length; i++) {
+      const node = all[i];
+      if (!node || (node.id && (node.id.startsWith('snapdom-') || node.id === 'snapshot-sidebar' || node.id === 'snapShotSidebar'))) continue;
+      const cs = window.getComputedStyle(node);
+      if (cs && cs.position === 'fixed' && cs.visibility !== 'hidden' && cs.display !== 'none') {
+        if (node.dataset.__snapPrevVis === undefined) node.dataset.__snapPrevVis = node.style.visibility || '';
+        if (node.dataset.__snapPrevDisp === undefined) node.dataset.__snapPrevDisp = node.style.display || '';
+        node.style.visibility = 'hidden';
+        node.style.display = 'none';
+        __hiddenFixedForElementShot.push(node);
+      }
+    }
+  } catch (e) { console.warn('隐藏 fixed 元素失败:', e); }
   
   // 停止元素选择模式
   if (elementSelectionCleanup) {
@@ -750,6 +767,48 @@ function captureElement(element, options = {}) {
         return captureImageElementDirectly(element);
       }
       
+      // 优先使用 snapdom 直接渲染元素，保证元素不在视口也能完整捕获
+      const snap = window.snapdom || window.SnapDOM;
+      if (snap && typeof snap.toPng === 'function') {
+        const opts = {
+          backgroundColor: 'transparent',
+          scale: 1,
+          // 通过代理处理跨域资源（可由调用方覆盖）
+          useProxy: (options && options.useProxy) || (window.SNAPSHOT_PROXY || 'https://cors.isomorphic-git.org/'),
+          embedFonts: true
+        };
+        const runSnap = async () => {
+          try {
+            return await snap.toPng(element, opts);
+          } catch (e) {
+            const msg = (e && (e.message || e.toString())) || '';
+            if (!opts.useProxy && /fetch/i.test(msg)) {
+              opts.useProxy = window.SNAPSHOT_PROXY || 'https://cors.isomorphic-git.org/';
+              return await snap.toPng(element, opts);
+            }
+            throw e;
+          }
+        };
+        return (async () => {
+          const dataUrl = await runSnap();
+          // 转成 canvas 以复用下游处理（亮度优化/下载/历史）
+          return await new Promise((resolve, reject) => {
+            const img = new Image();
+            img.onload = function () {
+              const canvas = document.createElement('canvas');
+              canvas.width = img.width;
+              canvas.height = img.height;
+              const ctx = canvas.getContext('2d');
+              ctx.imageSmoothingEnabled = true;
+              ctx.imageSmoothingQuality = 'high';
+              ctx.drawImage(img, 0, 0);
+              resolve(canvas);
+            };
+            img.onerror = function () { reject(new Error('元素PNG加载失败')); };
+            img.src = dataUrl;
+          });
+        })();
+      }
       // 检查html2canvas是否真的可用
       if (window.html2canvas && typeof window.html2canvas === 'function') {
         console.log("使用html2canvas进行截图");
@@ -794,6 +853,24 @@ function captureElement(element, options = {}) {
       if (loadingOverlay && loadingOverlay.parentNode) {
         loadingOverlay.parentNode.removeChild(loadingOverlay);
       }
+      // 恢复在本次元素截图阶段隐藏的 fixed 元素
+      try {
+        (__hiddenFixedForElementShot || []).forEach(node => {
+          if (!node) return;
+          if (node.dataset.__snapPrevVis !== undefined) {
+            node.style.visibility = node.dataset.__snapPrevVis;
+            delete node.dataset.__snapPrevVis;
+          } else {
+            node.style.visibility = '';
+          }
+          if (node.dataset.__snapPrevDisp !== undefined) {
+            node.style.display = node.dataset.__snapPrevDisp;
+            delete node.dataset.__snapPrevDisp;
+          } else {
+            node.style.display = '';
+          }
+        });
+      } catch (_) {}
       
       // 检查画布是否为空
       const ctx = canvas.getContext('2d');
@@ -866,6 +943,24 @@ function captureElement(element, options = {}) {
       if (loadingOverlay && loadingOverlay.parentNode) {
         loadingOverlay.parentNode.removeChild(loadingOverlay);
       }
+      // 恢复在本次元素截图阶段隐藏的 fixed 元素
+      try {
+        (__hiddenFixedForElementShot || []).forEach(node => {
+          if (!node) return;
+          if (node.dataset.__snapPrevVis !== undefined) {
+            node.style.visibility = node.dataset.__snapPrevVis;
+            delete node.dataset.__snapPrevVis;
+          } else {
+            node.style.visibility = '';
+          }
+          if (node.dataset.__snapPrevDisp !== undefined) {
+            node.style.display = node.dataset.__snapPrevDisp;
+            delete node.dataset.__snapPrevDisp;
+          } else {
+            node.style.display = '';
+          }
+        });
+      } catch (_) {}
       
       // 显示错误提示
       showNotification('截图失败: ' + error.message, 'error');
@@ -1210,6 +1305,29 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           el.style.visibility = 'hidden';
           el.style.display = 'none';
         });
+        // 额外隐藏页面内所有 position: fixed 元素，截图后通过 showSidebarAfterScreenshot 恢复
+        try {
+          window.__snapHiddenFixedDuringShot = [];
+          const all = document.body ? document.body.getElementsByTagName('*') : [];
+          for (let i = 0; i < all.length; i++) {
+            const node = all[i];
+            if (!node || (node.id && (node.id.startsWith('snapdom-') || node.id === 'snapshot-sidebar' || node.id === 'snapShotSidebar'))) continue;
+            const cs = window.getComputedStyle(node);
+            if (cs && cs.position === 'fixed' && cs.visibility !== 'hidden' && cs.display !== 'none') {
+              if (node.dataset.__snapPrevVis === undefined) {
+                node.dataset.__snapPrevVis = node.style.visibility || '';
+              }
+              if (node.dataset.__snapPrevDisp === undefined) {
+                node.dataset.__snapPrevDisp = node.style.display || '';
+              }
+              node.style.visibility = 'hidden';
+              node.style.display = 'none';
+              window.__snapHiddenFixedDuringShot.push(node);
+            }
+          }
+        } catch (e) {
+          console.warn('隐藏 fixed 元素失败:', e);
+        }
         sendResponse && sendResponse({ success: true });
       } catch (e) {
         console.warn('隐藏截图遮罩失败:', e);
@@ -1238,12 +1356,155 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         Array.from(document.querySelectorAll('[id^="snapdom-"], [data-snapdom], [data-snapdom-ui], #snapdom-sandbox')).forEach(restoreEl);
         const sidebar = document.querySelector('#snapShotSidebar, .snapShotSidebar, #snapshot-sidebar, .snapshot-sidebar');
         if (sidebar) restoreEl(sidebar);
+        // 恢复在隐藏阶段处理的所有 position: fixed 元素
+        try {
+          const list = window.__snapHiddenFixedDuringShot || [];
+          for (let i = 0; i < list.length; i++) {
+            restoreEl(list[i]);
+          }
+          delete window.__snapHiddenFixedDuringShot;
+        } catch (e) {
+          console.warn('恢复 fixed 元素失败:', e);
+        }
         sendResponse && sendResponse({ success: true });
       } catch (e) {
         console.warn('恢复截图遮罩失败:', e);
         sendResponse && sendResponse({ success: false, error: e.message });
       }
       return true;
+    }
+    
+    if (message.action === "snapdomVisibleToPng") {
+      try {
+        const el = document.documentElement || document.body;
+        const snap = window.snapdom || window.SnapDOM;
+        if (snap && typeof snap.toPng === 'function') {
+          const opts = {
+            backgroundColor: (message.options && message.options.backgroundColor) || 'transparent',
+            fullPage: true,
+            scale: 1,
+            // 通过代理处理跨域资源（可由调用方覆盖）
+            useProxy: (message.options && message.options.useProxy) || (window.SNAPSHOT_PROXY || 'https://cors.isomorphic-git.org/'),
+            exclude: (message.options && message.options.exclude) || ['[data-capture="exclude"]', '#snapShotSidebar', '.snapShotSidebar', '#snapshot-sidebar', '.snapshot-sidebar', '[id^="snapdom-"]'],
+            filter: (node) => {
+              const id = node && node.id ? node.id : '';
+              if (id.startsWith('snapdom-') || id === 'snapshot-sidebar' || id === 'snapShotSidebar') return false;
+              const attr = node && node.getAttribute ? node.getAttribute('data-capture') : null;
+              if (attr === 'exclude') return false;
+              try {
+                const cs = window.getComputedStyle(node);
+                if (cs && (cs.position === 'fixed' || cs.position === 'sticky')) return false;
+              } catch (_) {}
+              return true;
+            }
+          };
+          // 兜底：临时隐藏 fixed 浮层
+          const hiddenFixed = [];
+          try {
+            const all = document.body.getElementsByTagName('*');
+            for (let i = 0; i < all.length; i++) {
+              const node = all[i];
+              if (node.id && (node.id.startsWith('snapdom-') || node.id === 'snapshot-sidebar' || node.id === 'snapShotSidebar')) continue;
+              const cs = window.getComputedStyle(node);
+              if (cs && cs.position === 'fixed' && cs.visibility !== 'hidden' && cs.display !== 'none') {
+                node.dataset.__snapPrevVis = node.style.visibility || '';
+                node.dataset.__snapPrevDisp = node.style.display || '';
+                node.style.visibility = 'hidden';
+                node.style.display = 'none';
+                hiddenFixed.push(node);
+              }
+            }
+          } catch (_) {}
+          const restoreHidden = () => {
+            try {
+              hiddenFixed.forEach(node => {
+                if (!node) return;
+                if (node.dataset.__snapPrevVis !== undefined) {
+                  node.style.visibility = node.dataset.__snapPrevVis;
+                  delete node.dataset.__snapPrevVis;
+                } else {
+                  node.style.visibility = '';
+                }
+                if (node.dataset.__snapPrevDisp !== undefined) {
+                  node.style.display = node.dataset.__snapPrevDisp;
+                  delete node.dataset.__snapPrevDisp;
+                } else {
+                  node.style.display = '';
+                }
+              });
+            } catch (_) {}
+          };
+          requestAnimationFrame(async () => {
+            try {
+              // 调用 snapdom，失败且未设置代理时自动补代理重试一次
+              const runSnap = async () => {
+                try {
+                  return await snap.toPng(el, opts);
+                } catch (e) {
+                  const msg = (e && (e.message || e.toString())) || '';
+                  if (!opts.useProxy && /fetch/i.test(msg)) {
+                    opts.useProxy = window.SNAPSHOT_PROXY || 'https://cors.isomorphic-git.org/';
+                    return await snap.toPng(el, opts);
+                  }
+                  throw e;
+                }
+              };
+              const png = await runSnap();
+              const img = new Image();
+              img.onload = function() {
+                try {
+                  const docW = Math.max(
+                    document.body.scrollWidth, document.documentElement.scrollWidth,
+                    document.body.offsetWidth, document.documentElement.offsetWidth,
+                    document.documentElement.clientWidth
+                  );
+                  const docH = Math.max(
+                    document.body.scrollHeight, document.documentElement.scrollHeight,
+                    document.body.offsetHeight, document.documentElement.offsetHeight,
+                    document.documentElement.clientHeight
+                  );
+                  const vw = window.innerWidth;
+                  const vh = window.innerHeight;
+                  const sx0 = window.scrollX;
+                  const sy0 = window.scrollY;
+                  const fx = img.width / Math.max(1, docW);
+                  const fy = img.height / Math.max(1, docH);
+                  const sx = Math.floor(sx0 * fx);
+                  const sy = Math.floor(sy0 * fy);
+                  const sw = Math.min(Math.ceil(vw * fx), img.width - sx);
+                  const sh = Math.min(Math.ceil(vh * fy), img.height - sy);
+                  const canvas = document.createElement('canvas');
+                  const ctx = canvas.getContext('2d');
+                  canvas.width = vw;
+                  canvas.height = vh;
+                  ctx.imageSmoothingEnabled = true;
+                  ctx.imageSmoothingQuality = 'high';
+                  ctx.drawImage(img, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
+                  const dataUrl = canvas.toDataURL('image/png');
+                  restoreHidden();
+                  sendResponse({ success: true, dataUrl });
+                } catch (err) {
+                  restoreHidden();
+                  sendResponse({ success: false, error: err && err.message ? err.message : String(err) });
+                }
+              };
+              img.onerror = function() {
+                restoreHidden();
+                sendResponse({ success: false, error: 'PNG加载失败' });
+              };
+              img.src = png;
+            } catch (e) {
+              restoreHidden();
+              sendResponse({ success: false, error: e && e.message ? e.message : String(e) });
+            }
+          });
+        } else {
+          sendResponse({ success: false, error: 'snapdom-not-available' });
+        }
+      } catch (e) {
+        sendResponse({ success: false, error: e.message || String(e) });
+      }
+      return true; // 异步响应
     }
     
     if (message.action === "snapdomFullPageToPng") {
@@ -1259,7 +1520,22 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
               allowTaint: true,
               fullPage: true,
               // 重要：snapdom 内部已按 DPR 处理，这里固定为 1，避免双重缩放导致整页图变小/留白
-              scale: 1
+              scale: 1,
+              // 通过代理处理跨域资源（可由调用方覆盖）
+              useProxy: (message.options && message.options.useProxy) || (window.SNAPSHOT_PROXY || 'https://cors.isomorphic-git.org/'),
+              // 利用 snapdom 的筛选能力，默认排除固定/吸顶浮层与扩展自身 UI
+              exclude: (message.options && message.options.exclude) || ['[data-capture="exclude"]', '#snapShotSidebar', '.snapShotSidebar', '#snapshot-sidebar', '.snapshot-sidebar', '[id^="snapdom-"]'],
+              filter: (el2) => {
+                const id = el2 && el2.id ? el2.id : '';
+                if (id.startsWith('snapdom-') || id === 'snapshot-sidebar' || id === 'snapShotSidebar') return false;
+                const attr = el2 && el2.getAttribute ? el2.getAttribute('data-capture') : null;
+                if (attr === 'exclude') return false;
+                try {
+                  const cs = window.getComputedStyle(el2);
+                  if (cs && (cs.position === 'fixed' || cs.position === 'sticky')) return false;
+                } catch (_) {}
+                return true;
+              }
             },
             {}
           );
@@ -1286,7 +1562,20 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           // 等一帧，确保遮罩/侧栏已隐藏
           requestAnimationFrame(async () => {
             try {
-              const png = await snap.toPng(el, opts);
+              // 调用 snapdom，失败且未设置代理时自动补代理重试一次
+              const runSnap = async () => {
+                try {
+                  return await snap.toPng(el, opts);
+                } catch (e) {
+                  const msg = (e && (e.message || e.toString())) || '';
+                  if (!opts.useProxy && /fetch/i.test(msg)) {
+                    opts.useProxy = window.SNAPSHOT_PROXY || 'https://cors.isomorphic-git.org/';
+                    return await snap.toPng(el, opts);
+                  }
+                  throw e;
+                }
+              };
+              const png = await runSnap();
               // 截图后恢复 fixed 元素
               try {
                 hiddenFixed.forEach(node => {
@@ -1324,8 +1613,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                   const url = URL.createObjectURL(blob);
                   const a = document.createElement('a');
                   const ts = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+                  const downloadName = `SnapShot-整页截图-${ts}.png`;
                   a.href = url;
-                  a.download = `SnapShot-整页截图-${ts}.png`;
+                  a.download = downloadName;
                   a.style.display = 'none';
                   document.body.appendChild(a);
                   a.click();
@@ -1333,6 +1623,24 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                     URL.revokeObjectURL(url);
                     a.remove();
                   }, 2000);
+                  // 记录历史：优先在内容脚本本地压缩后写入，避免大 DataURL 跨进程失败
+                  try {
+                    if (window.__saveHistoryItemLocal) {
+                      await window.__saveHistoryItemLocal(png, (message.options && message.options.type) || 'fullpage', downloadName);
+                    } else {
+                      throw new Error('local-history-not-ready');
+                    }
+                  } catch (e) {
+                    // 兜底：仍发送到 background 记录
+                    try {
+                      chrome.runtime.sendMessage({
+                        action: 'recordHistory',
+                        dataUrl: png,
+                        type: (message.options && message.options.type) || 'fullpage',
+                        filename: downloadName
+                      });
+                    } catch (_) {}
+                  }
                 } catch (e) {
                   // 兜底：退回到直接用 dataURL 触发下载
                   try { downloadScreenshot(png, { format: 'png' }); } catch (_) {}
@@ -1439,6 +1747,66 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   
   return true; // 保持消息通道开放
 });
+
+// 本地压缩并写入历史（避免后台无 DOM 或跨进程传大图失败）
+if (!window.__saveHistoryItemLocal) {
+  window.__saveHistoryItemLocal = async function(dataUrl, type, filename) {
+    return new Promise((resolve, reject) => {
+      try {
+        const img = new Image();
+        img.onload = function() {
+          try {
+            const maxW = 1280;
+            const maxH = 2400;
+            let w = img.naturalWidth || img.width;
+            let h = img.naturalHeight || img.height;
+            const scale = Math.min(1, Math.min(maxW / Math.max(1, w), maxH / Math.max(1, h)));
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.max(1, Math.round(w * scale));
+            canvas.height = Math.max(1, Math.round(h * scale));
+            const ctx = canvas.getContext('2d');
+            ctx.imageSmoothingEnabled = true;
+            ctx.imageSmoothingQuality = 'high';
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+            let out;
+            try { out = canvas.toDataURL('image/webp', 0.85); } catch (_) {}
+            if (!out) {
+              try { out = canvas.toDataURL('image/jpeg', 0.85); } catch (_) {}
+            }
+            if (!out) { out = canvas.toDataURL('image/png'); }
+            // 如果仍过大，逐步降质
+            let q = 0.8;
+            while (out && out.length > 4800000 && q >= 0.5) {
+              try { out = canvas.toDataURL('image/jpeg', q); } catch (_) { break; }
+              q -= 0.1;
+            }
+            // 写入 storage
+            chrome.storage.local.get(['screenshotHistory'], (res) => {
+              const history = (res && Array.isArray(res.screenshotHistory)) ? res.screenshotHistory : [];
+              history.unshift({
+                dataUrl: out || dataUrl,
+                type: type || 'screenshot',
+                filename: filename || 'screenshot.png',
+                timestamp: Date.now()
+              });
+              if (history.length > 50) history.splice(50);
+              chrome.storage.local.set({ screenshotHistory: history }, () => {
+                try { chrome.runtime.sendMessage({ action: 'HISTORY_UPDATED' }); } catch (_) {}
+                resolve(true);
+              });
+            });
+          } catch (err) {
+            reject(err);
+          }
+        };
+        img.onerror = function() { reject(new Error('img-load-failed')); };
+        img.src = dataUrl;
+      } catch (e) {
+        reject(e);
+      }
+    });
+  };
+}
 
 // 页面卸载时清理
 window.addEventListener('beforeunload', function() {

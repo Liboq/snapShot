@@ -1343,4 +1343,19 @@ for (let i = 0; i < this.btns.length; i++) {
 // 初始化侧边栏
 if (typeof window !== 'undefined' && !window.snapShotSidebar) {
     window.snapShotSidebar = new SnapShotSidebar();
+    // 监听历史更新事件，若面板存在则刷新
+    try {
+      if (chrome && chrome.runtime && chrome.runtime.onMessage) {
+        chrome.runtime.onMessage.addListener((msg) => {
+          if (msg && msg.action === 'HISTORY_UPDATED') {
+            try {
+              const modal = document.getElementById('snapshot-history-modal');
+              if (modal) {
+                window.snapShotSidebar.loadHistoryData();
+              }
+            } catch (_) {}
+          }
+        });
+      }
+    } catch (_) {}
 }
